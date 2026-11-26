@@ -1,0 +1,251 @@
+diff --git a/src/main/java/com/acme/pay/entity/LedgerEntryEntity.java b/src/main/java/com/acme/pay/entity/LedgerEntryEntity.java
+index 381fd5c..be146fa 100644
+--- a/src/main/java/com/acme/pay/entity/LedgerEntryEntity.java
++++ b/src/main/java/com/acme/pay/entity/LedgerEntryEntity.java
+@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToOne;
+ import jakarta.persistence.PrePersist;
+ import jakarta.persistence.Table;
+ 
++import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.util.UUID;
+ 
+@@ -34,8 +35,8 @@ public class LedgerEntryEntity {
+     @Column(name = "direction", nullable = false, length = 16)
+     private LedgerDirection direction;
+ 
+-    @Column(name = "amount_minor", nullable = false)
+-    private long amountMinor;
++    @Column(name = "amount", nullable = false, precision = 19, scale = 4)
++    private BigDecimal amount;
+ 
+     @Column(name = "currency", nullable = false, length = 3)
+     private String currency;
+@@ -51,7 +52,7 @@ public class LedgerEntryEntity {
+             PaymentEntity payment,
+             LedgerAccount account,
+             LedgerDirection direction,
+-            long amountMinor,
++            BigDecimal amount,
+             String currency,
+             Instant createdAt
+     ) {
+@@ -59,7 +60,7 @@ public class LedgerEntryEntity {
+         this.payment = payment;
+         this.account = account;
+         this.direction = direction;
+-        this.amountMinor = amountMinor;
++        this.amount = amount;
+         this.currency = currency;
+         this.createdAt = createdAt;
+     }
+@@ -106,12 +107,12 @@ public class LedgerEntryEntity {
+         this.direction = direction;
+     }
+ 
+-    public long getAmountMinor() {
+-        return amountMinor;
++    public BigDecimal getAmount() {
++        return amount;
+     }
+ 
+-    public void setAmountMinor(long amountMinor) {
+-        this.amountMinor = amountMinor;
++    public void setAmount(BigDecimal amount) {
++        this.amount = amount;
+     }
+ 
+     public String getCurrency() {
+diff --git a/src/main/java/com/acme/pay/repository/LedgerEntryRepository.java b/src/main/java/com/acme/pay/repository/LedgerEntryRepository.java
+index f1d0fa8..acfe315 100644
+--- a/src/main/java/com/acme/pay/repository/LedgerEntryRepository.java
++++ b/src/main/java/com/acme/pay/repository/LedgerEntryRepository.java
+@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
+ import org.springframework.data.jpa.repository.Query;
+ import org.springframework.data.repository.query.Param;
+ 
++import java.math.BigDecimal;
+ import java.util.List;
+ import java.util.UUID;
+ 
+@@ -14,8 +15,8 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity,
+ 
+     @Query("""
+             SELECT COALESCE(SUM(
+-                CASE WHEN e.direction = com.acme.pay.entity.LedgerDirection.CREDIT THEN e.amountMinor
+-                     ELSE -e.amountMinor END
++                CASE WHEN e.direction = com.acme.pay.entity.LedgerDirection.CREDIT THEN e.amount
++                     ELSE -e.amount END
+             ), 0)
+             FROM LedgerEntryEntity e
+             JOIN e.payment p
+@@ -23,5 +24,5 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntryEntity,
+               AND e.account = com.acme.pay.entity.LedgerAccount.MERCHANT
+               AND e.currency = :currency
+             """)
+-    long calculateMerchantBalance(@Param("merchantId") String merchantId, @Param("currency") String currency);
++    BigDecimal calculateMerchantBalance(@Param("merchantId") String merchantId, @Param("currency") String currency);
+ }
+diff --git a/src/main/java/com/acme/pay/service/LedgerService.java b/src/main/java/com/acme/pay/service/LedgerService.java
+index a29cd15..d1ae566 100644
+--- a/src/main/java/com/acme/pay/service/LedgerService.java
++++ b/src/main/java/com/acme/pay/service/LedgerService.java
+@@ -8,6 +8,7 @@ import com.acme.pay.repository.LedgerEntryRepository;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
++import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.util.List;
+ import java.util.UUID;
+@@ -23,12 +24,13 @@ public class LedgerService {
+ 
+     public List<LedgerEntryEntity> recordCapture(PaymentEntity payment) {
+         Instant now = Instant.now();
++        BigDecimal amount = toDecimalAmount(payment.getAmountMinor());
+         LedgerEntryEntity clearingDebit = new LedgerEntryEntity(
+                 UUID.randomUUID(),
+                 payment,
+                 LedgerAccount.PLATFORM_CLEARING,
+                 LedgerDirection.DEBIT,
+-                payment.getAmountMinor(),
++                amount,
+                 payment.getCurrency(),
+                 now
+         );
+@@ -37,7 +39,7 @@ public class LedgerService {
+                 payment,
+                 LedgerAccount.MERCHANT,
+                 LedgerDirection.CREDIT,
+-                payment.getAmountMinor(),
++                amount,
+                 payment.getCurrency(),
+                 now
+         );
+@@ -46,12 +48,13 @@ public class LedgerService {
+ 
+     public List<LedgerEntryEntity> recordRefund(PaymentEntity payment) {
+         Instant now = Instant.now();
++        BigDecimal amount = toDecimalAmount(payment.getAmountMinor());
+         LedgerEntryEntity merchantDebit = new LedgerEntryEntity(
+                 UUID.randomUUID(),
+                 payment,
+                 LedgerAccount.MERCHANT,
+                 LedgerDirection.DEBIT,
+-                payment.getAmountMinor(),
++                amount,
+                 payment.getCurrency(),
+                 now
+         );
+@@ -60,7 +63,7 @@ public class LedgerService {
+                 payment,
+                 LedgerAccount.PLATFORM_CLEARING,
+                 LedgerDirection.CREDIT,
+-                payment.getAmountMinor(),
++                amount,
+                 payment.getCurrency(),
+                 now
+         );
+@@ -69,6 +72,11 @@ public class LedgerService {
+ 
+     @Transactional(readOnly = true)
+     public long getMerchantBalance(String merchantId, String currency) {
+-        return ledgerEntryRepository.calculateMerchantBalance(merchantId, currency);
++        BigDecimal balance = ledgerEntryRepository.calculateMerchantBalance(merchantId, currency);
++        return balance.movePointRight(2).longValueExact();
++    }
++
++    private BigDecimal toDecimalAmount(long amountMinor) {
++        return BigDecimal.valueOf(amountMinor, 2).setScale(4);
+     }
+ }
+diff --git a/src/main/java/com/acme/pay/service/PaymentService.java b/src/main/java/com/acme/pay/service/PaymentService.java
+index a11d09d..076639d 100644
+--- a/src/main/java/com/acme/pay/service/PaymentService.java
++++ b/src/main/java/com/acme/pay/service/PaymentService.java
+@@ -13,6 +13,7 @@ import com.acme.pay.repository.PaymentRepository;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
++import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.util.List;
+ import java.util.UUID;
+@@ -125,15 +126,15 @@ public class PaymentService {
+ 
+     private void verifyDoubleEntryInvariant(UUID paymentId) {
+         List<LedgerEntryEntity> entries = ledgerEntryRepository.findByPaymentId(paymentId);
+-        long debitSum = entries.stream()
++        BigDecimal debitSum = entries.stream()
+                 .filter(entry -> entry.getDirection() == LedgerDirection.DEBIT)
+-                .mapToLong(LedgerEntryEntity::getAmountMinor)
+-                .sum();
+-        long creditSum = entries.stream()
++                .map(LedgerEntryEntity::getAmount)
++                .reduce(BigDecimal.ZERO, BigDecimal::add);
++        BigDecimal creditSum = entries.stream()
+                 .filter(entry -> entry.getDirection() == LedgerDirection.CREDIT)
+-                .mapToLong(LedgerEntryEntity::getAmountMinor)
+-                .sum();
+-        if (entries.isEmpty() || debitSum != creditSum) {
++                .map(LedgerEntryEntity::getAmount)
++                .reduce(BigDecimal.ZERO, BigDecimal::add);
++        if (entries.isEmpty() || debitSum.compareTo(creditSum) != 0) {
+             throw new IllegalStateException(
+                     "Ledger double-entry invariant violated for payment " + paymentId
+                             + ": debit=" + debitSum + ", credit=" + creditSum
+diff --git a/src/main/resources/db/migration/V1__init.sql b/src/main/resources/db/migration/V1__init.sql
+index b2ef966..16eba7e 100644
+--- a/src/main/resources/db/migration/V1__init.sql
++++ b/src/main/resources/db/migration/V1__init.sql
+@@ -28,13 +28,13 @@ CREATE INDEX idx_fraud_decisions_payment_id
+     ON fraud_decisions (payment_id);
+ 
+ CREATE TABLE ledger_entries (
+-    id           UUID        PRIMARY KEY,
+-    payment_id   UUID        NOT NULL REFERENCES payments (id),
+-    account      VARCHAR(32) NOT NULL,
+-    direction    VARCHAR(16) NOT NULL,
+-    amount_minor BIGINT      NOT NULL,
+-    currency     VARCHAR(3)  NOT NULL,
+-    created_at   TIMESTAMPTZ NOT NULL
++    id           UUID          PRIMARY KEY,
++    payment_id   UUID          NOT NULL REFERENCES payments (id),
++    account      VARCHAR(32)   NOT NULL,
++    direction    VARCHAR(16)   NOT NULL,
++    amount       NUMERIC(19,4) NOT NULL,
++    currency     VARCHAR(3)    NOT NULL,
++    created_at   TIMESTAMPTZ   NOT NULL
+ );
+ 
+ CREATE INDEX idx_ledger_entries_payment_id
+diff --git a/src/test/java/com/acme/pay/PaymentPlatformApplicationTests.java b/src/test/java/com/acme/pay/PaymentPlatformApplicationTests.java
+index f9b3db8..1fb588b 100644
+--- a/src/test/java/com/acme/pay/PaymentPlatformApplicationTests.java
++++ b/src/test/java/com/acme/pay/PaymentPlatformApplicationTests.java
+@@ -24,6 +24,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
+ import org.testcontainers.junit.jupiter.Container;
+ import org.testcontainers.junit.jupiter.Testcontainers;
+ 
++import java.math.BigDecimal;
+ import java.time.Instant;
+ import java.time.LocalDate;
+ import java.util.List;
+@@ -107,7 +108,7 @@ class PaymentPlatformApplicationTests {
+                 payment,
+                 LedgerAccount.PLATFORM_CLEARING,
+                 LedgerDirection.DEBIT,
+-                2500L,
++                new BigDecimal("25.0000"),
+                 "UAH",
+                 now
+         ));
+@@ -117,7 +118,7 @@ class PaymentPlatformApplicationTests {
+                 payment,
+                 LedgerAccount.MERCHANT,
+                 LedgerDirection.CREDIT,
+-                2500L,
++                new BigDecimal("25.0000"),
+                 "UAH",
+                 now
+         ));
