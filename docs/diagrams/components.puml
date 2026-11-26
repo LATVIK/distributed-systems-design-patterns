@@ -1,0 +1,34 @@
+@startuml
+set separator none
+title PaymentPlatformApplication
+
+top to bottom direction
+
+!include <C4/C4>
+!include <C4/C4_Context>
+!include <C4/C4_Component>
+
+Container_Boundary("PaymentPlatformApplication.PaymentPlatformApplication_boundary", "PaymentPlatformApplication", $tags="") {
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Fraud, "Fraud", $techn="Module", $descr="", $tags="", $link="")
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Ledger, "Ledger", $techn="Module", $descr="", $tags="", $link="")
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Notifications, "Notifications", $techn="Module", $descr="", $tags="", $link="")
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Payments, "Payments", $techn="Module", $descr="", $tags="", $link="")
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Provider, "Provider", $techn="Module", $descr="", $tags="", $link="")
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Reporting, "Reporting", $techn="Module", $descr="", $tags="", $link="")
+  Component(PaymentPlatformApplication.PaymentPlatformApplication.Shared, "Shared", $techn="Module", $descr="", $tags="", $link="")
+}
+
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Notifications, PaymentPlatformApplication.PaymentPlatformApplication.Payments, "listens to", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Notifications, PaymentPlatformApplication.PaymentPlatformApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Provider, PaymentPlatformApplication.PaymentPlatformApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Fraud, PaymentPlatformApplication.PaymentPlatformApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Reporting, PaymentPlatformApplication.PaymentPlatformApplication.Payments, "listens to", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Reporting, PaymentPlatformApplication.PaymentPlatformApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Payments, PaymentPlatformApplication.PaymentPlatformApplication.Shared, "depends on", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Payments, PaymentPlatformApplication.PaymentPlatformApplication.Fraud, "uses", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Payments, PaymentPlatformApplication.PaymentPlatformApplication.Provider, "uses", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Payments, PaymentPlatformApplication.PaymentPlatformApplication.Ledger, "uses", $techn="", $tags="", $link="")
+Rel(PaymentPlatformApplication.PaymentPlatformApplication.Ledger, PaymentPlatformApplication.PaymentPlatformApplication.Shared, "depends on", $techn="", $tags="", $link="")
+
+SHOW_LEGEND(true)
+@enduml

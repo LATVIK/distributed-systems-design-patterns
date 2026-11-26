@@ -1,6 +1,5 @@
 package com.acme.pay.notifications.internal;
 
-import com.acme.pay.notifications.NotificationApi;
 import com.acme.pay.shared.MerchantId;
 import com.acme.pay.shared.Money;
 import com.acme.pay.shared.PaymentId;
@@ -14,7 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @Service
-public class NotificationService implements NotificationApi {
+public class NotificationService {
 
     private final NotificationLogRepository notificationLogRepository;
     private final ObjectMapper objectMapper;
@@ -27,12 +26,10 @@ public class NotificationService implements NotificationApi {
         this.objectMapper = objectMapper;
     }
 
-    @Override
     public void notifyPaymentCompleted(PaymentId paymentId, MerchantId merchantId, Money amount, String providerRef) {
         saveNotification(paymentId, merchantId, amount, "COMPLETED", providerRef, "PAYMENT_COMPLETED");
     }
 
-    @Override
     public void notifyPaymentRefunded(PaymentId paymentId, MerchantId merchantId, Money amount, String providerRef) {
         saveNotification(paymentId, merchantId, amount, "REFUNDED", providerRef, "PAYMENT_REFUNDED");
     }

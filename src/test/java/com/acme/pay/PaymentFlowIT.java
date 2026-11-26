@@ -11,12 +11,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -293,13 +295,18 @@ class PaymentFlowIT {
         assertThat(refundP1.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(refundP1.getBody().status()).isEqualTo("REFUNDED");
 
-        DailyReportBody report = fetchDailyReport(merchantId, todayUtc);
-        assertThat(report.merchantId()).isEqualTo(merchantId);
-        assertThat(report.date()).isEqualTo(todayUtc);
-        assertThat(report.paymentsCount()).isEqualTo(2L);
-        assertThat(report.completedAmountMinor()).isEqualTo(7500L);
-        assertThat(report.refundedAmountMinor()).isEqualTo(3000L);
         assertThat(fetchBalance(merchantId, "UAH").balanceMinor()).isEqualTo(4500L);
+
+        await().atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(50))
+                .untilAsserted(() -> {
+                    DailyReportBody report = fetchDailyReport(merchantId, todayUtc);
+                    assertThat(report.merchantId()).isEqualTo(merchantId);
+                    assertThat(report.date()).isEqualTo(todayUtc);
+                    assertThat(report.paymentsCount()).isEqualTo(2L);
+                    assertThat(report.completedAmountMinor()).isEqualTo(7500L);
+                    assertThat(report.refundedAmountMinor()).isEqualTo(3000L);
+                });
     }
 
     private BalanceBody fetchBalance(String merchantId, String currency) {

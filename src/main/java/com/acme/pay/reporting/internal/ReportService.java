@@ -21,7 +21,6 @@ public class ReportService implements ReportingApi {
         this.dailyMerchantStatsRepository = dailyMerchantStatsRepository;
     }
 
-    @Override
     public void recordPaymentCompleted(MerchantId merchantId, Money amount, Instant completedAt) {
         LocalDate day = LocalDate.ofInstant(
                 completedAt != null ? completedAt : Instant.now(),
@@ -35,7 +34,6 @@ public class ReportService implements ReportingApi {
         );
     }
 
-    @Override
     public void recordPaymentRefunded(MerchantId merchantId, Money amount, Instant refundedAt) {
         LocalDate day = LocalDate.ofInstant(
                 refundedAt != null ? refundedAt : Instant.now(),

@@ -4,11 +4,12 @@ import com.acme.pay.fraud.FraudApi;
 import com.acme.pay.fraud.FraudCheckRequest;
 import com.acme.pay.fraud.FraudDecision;
 import com.acme.pay.ledger.LedgerApi;
-import com.acme.pay.notifications.NotificationApi;
 import com.acme.pay.payments.CreatePaymentCommand;
 import com.acme.pay.payments.InvalidPaymentStateException;
 import com.acme.pay.payments.PaymentApi;
+import com.acme.pay.payments.PaymentCompleted;
 import com.acme.pay.payments.PaymentNotFoundException;
+import com.acme.pay.payments.PaymentRefunded;
 import com.acme.pay.payments.PaymentView;
 import com.acme.pay.provider.ProviderApi;
 import com.acme.pay.provider.ProviderAuthorizationRequest;
@@ -16,10 +17,10 @@ import com.acme.pay.provider.ProviderAuthorizationResult;
 import com.acme.pay.provider.ProviderRefundRequest;
 import com.acme.pay.provider.ProviderRefundResult;
 import com.acme.pay.provider.ProviderUnavailableException;
-import com.acme.pay.reporting.ReportingApi;
 import com.acme.pay.shared.MerchantId;
 import com.acme.pay.shared.Money;
 import com.acme.pay.shared.PaymentId;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,23 +34,20 @@ public class PaymentService implements PaymentApi {
     private final FraudApi fraudApi;
     private final ProviderApi providerApi;
     private final LedgerApi ledgerApi;
-    private final NotificationApi notificationApi;
-    private final ReportingApi reportingApi;
+    private final ApplicationEventPublisher events;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             FraudApi fraudApi,
             ProviderApi providerApi,
             LedgerApi ledgerApi,
-            NotificationApi notificationApi,
-            ReportingApi reportingApi
+            ApplicationEventPublisher events
     ) {
         this.paymentRepository = paymentRepository;
         this.fraudApi = fraudApi;
         this.providerApi = providerApi;
         this.ledgerApi = ledgerApi;
-        this.notificationApi = notificationApi;
-        this.reportingApi = reportingApi;
+        this.events = events;
     }
 
     @Override
@@ -98,8 +96,13 @@ public class PaymentService implements PaymentApi {
         payment.setUpdatedAt(completedAt);
         payment = paymentRepository.save(payment);
 
-        notificationApi.notifyPaymentCompleted(paymentId, merchantId, amount, payment.getProviderRef());
-        reportingApi.recordPaymentCompleted(merchantId, amount, completedAt);
+        events.publishEvent(new PaymentCompleted(
+                paymentId,
+                merchantId,
+                amount,
+                payment.getProviderRef(),
+                completedAt
+        ));
 
         return toView(payment);
     }
@@ -141,8 +144,13 @@ public class PaymentService implements PaymentApi {
         payment.setUpdatedAt(refundedAt);
         payment = paymentRepository.save(payment);
 
-        notificationApi.notifyPaymentRefunded(paymentId, merchantId, amount, payment.getProviderRef());
-        reportingApi.recordPaymentRefunded(merchantId, amount, refundedAt);
+        events.publishEvent(new PaymentRefunded(
+                paymentId,
+                merchantId,
+                amount,
+                payment.getProviderRef(),
+                refundedAt
+        ));
 
         return toView(payment);
     }

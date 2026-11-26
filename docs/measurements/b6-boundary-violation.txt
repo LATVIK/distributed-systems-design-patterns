@@ -1,0 +1,78 @@
+[INFO] Scanning for projects...
+[INFO] Loaded 24647 auto-discovered prefixes for remote repository central (prefixes-central.txt)
+[INFO] 
+[INFO] ---------------------< com.acme:payment-platform >----------------------
+[INFO] Building payment-platform 0.0.1-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Loaded 24647 auto-discovered prefixes for remote repository maven-central (prefixes-maven-central.txt)
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ payment-platform ---
+[INFO] Copying 1 resource from src/main/resources to target/classes
+[INFO] Copying 5 resources from src/main/resources to target/classes
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ payment-platform ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ payment-platform ---
+[INFO] skip non existing resourceDirectory /home/dev/projects/distributed-systems-design-patterns/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ payment-platform ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.2.5:test (default-test) @ payment-platform ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running com.acme.pay.ModularityTests
+23:35:38.006 [main] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 21.0.13.1
+[ERROR] Tests run: 2, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.929 s <<< FAILURE! -- in com.acme.pay.ModularityTests
+[ERROR] com.acme.pay.ModularityTests.verifiesModularStructure -- Time elapsed: 0.038 s <<< ERROR!
+org.springframework.modulith.core.Violations: - Module 'payments' depends on module 'ledger' via com.acme.pay.payments.internal.PaymentService -> com.acme.pay.ledger.internal.LedgerEntryRepository. Allowed targets: fraud, provider, ledger, shared.
+	at org.springframework.modulith.core.Violations.and(Violations.java:141)
+	at org.springframework.modulith.core.ApplicationModules.detectViolations(ApplicationModules.java:485)
+	at org.springframework.modulith.core.ApplicationModules.verify(ApplicationModules.java:452)
+	at com.acme.pay.ModularityTests.verifiesModularStructure(ModularityTests.java:14)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+
+[INFO] Running com.acme.pay.ArchitectureRules
+23:35:39.125 [main] INFO com.tngtech.archunit.core.PluginLoader -- Detected Java version 21.0.13.1
+[ERROR] Tests run: 4, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 0.228 s <<< FAILURE! -- in com.acme.pay.ArchitectureRules
+[ERROR] ArchitectureRules.no_cross_module_repositories -- Time elapsed: 0.005 s <<< FAILURE!
+java.lang.AssertionError: 
+Architecture Violation [Priority: MEDIUM] - Rule 'no classes that reside in a package '..payments..' should depend on classes that reside in any package ['..ledger.internal..', '..fraud.internal..']' was violated (1 times):
+Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> has type <com.acme.pay.ledger.internal.LedgerEntryRepository> in (PaymentService.java:0)
+	at com.tngtech.archunit.lang.ArchRule$Assertions.assertNoViolation(ArchRule.java:94)
+	at com.tngtech.archunit.lang.ArchRule$Assertions.check(ArchRule.java:86)
+	at com.tngtech.archunit.lang.ArchRule$Factory$SimpleArchRule.check(ArchRule.java:165)
+	at com.tngtech.archunit.lang.syntax.ObjectsShouldInternal.check(ObjectsShouldInternal.java:81)
+	at com.tngtech.archunit.junit.internal.ArchUnitTestDescriptor$ArchUnitRuleDescriptor.execute(ArchUnitTestDescriptor.java:168)
+	at com.tngtech.archunit.junit.internal.ArchUnitTestDescriptor$ArchUnitRuleDescriptor.execute(ArchUnitTestDescriptor.java:151)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1596)
+
+[INFO] 
+[INFO] Results:
+[INFO] 
+[ERROR] Failures: 
+[ERROR]   Architecture Violation [Priority: MEDIUM] - Rule 'no classes that reside in a package '..payments..' should depend on classes that reside in any package ['..ledger.internal..', '..fraud.internal..']' was violated (1 times):
+Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> has type <com.acme.pay.ledger.internal.LedgerEntryRepository> in (PaymentService.java:0)
+[ERROR] Errors: 
+[ERROR]   ModularityTests.verifiesModularStructure:14 » Violations - Module 'payments' depends on module 'ledger' via com.acme.pay.payments.internal.PaymentService -> com.acme.pay.ledger.internal.LedgerEntryRepository. Allowed targets: fraud, provider, ledger, shared.
+[INFO] 
+[ERROR] Tests run: 6, Failures: 1, Errors: 1, Skipped: 0
+[INFO] 
+[ERROR] There are test failures.
+
+Please refer to /home/dev/projects/distributed-systems-design-patterns/target/surefire-reports for the individual test results.
+Please refer to dump files (if any exist) [date].dump, [date]-jvmRun[N].dump and [date].dumpstream.
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  2.111 s
+[INFO] Finished at: 2026-11-26T23:35:39+02:00
+[INFO] ------------------------------------------------------------------------
