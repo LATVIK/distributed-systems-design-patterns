@@ -10,7 +10,7 @@ public record ProviderAuthorizationResult(
         return new ProviderAuthorizationResult(true, providerRef, null);
     }
 
-    public static ProviderAuthorizationResult declined(String declineReason) {
-        return new ProviderAuthorizationResult(false, null, declineReason);
+    public static ProviderAuthorizationResult declined(String reason) {
+        return new ProviderAuthorizationResult(false, null, reason);
     }
 }

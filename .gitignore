@@ -37,5 +37,6 @@ target/
 ### Logs ###
 *.log
 
-### Mac OS ###
+### Mac OS / Office locks ###
 .DS_Store
+.~lock.*

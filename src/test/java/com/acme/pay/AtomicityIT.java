@@ -1,8 +1,10 @@
 package com.acme.pay;
 
-import com.acme.pay.provider.MockProviderClient;
+import com.acme.pay.ledger.LedgerApi;
+import com.acme.pay.provider.ProviderApi;
+import com.acme.pay.provider.ProviderAuthorizationRequest;
 import com.acme.pay.provider.ProviderAuthorizationResult;
-import com.acme.pay.service.LedgerService;
+import com.acme.pay.shared.Money;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,10 +43,10 @@ class AtomicityIT {
     private JdbcTemplate jdbcTemplate;
 
     @MockitoSpyBean
-    private MockProviderClient mockProviderClient;
+    private ProviderApi providerApi;
 
     @MockitoSpyBean
-    private LedgerService ledgerService;
+    private LedgerApi ledgerApi;
 
     @Test
     void ledgerFailureAfterProviderAuthorizationRollsBackEntireTransaction() {
@@ -53,16 +55,25 @@ class AtomicityIT {
         long amountMinor = 2500L;
         String currency = "UAH";
 
+        ProviderAuthorizationRequest expectedAuthRequest =
+                new ProviderAuthorizationRequest(cardToken, Money.of(amountMinor, currency));
+
         AtomicReference<ProviderAuthorizationResult> capturedAuthResult = new AtomicReference<>();
         doAnswer(invocation -> {
             ProviderAuthorizationResult result = (ProviderAuthorizationResult) invocation.callRealMethod();
             capturedAuthResult.set(result);
             return result;
-        }).when(mockProviderClient).authorize(eq(cardToken), eq(amountMinor), eq(currency));
+        }).when(providerApi).authorize(eq(expectedAuthRequest));
 
         doThrow(new IllegalStateException("Simulated ledger failure after PSP authorization"))
-                .when(ledgerService)
-                .recordCapture(any());
+                .when(ledgerApi)
+                .recordCapture(any(), any(), any());
+
+        long paymentsBefore = countRows("payments.payments");
+        long fraudBefore = countRows("fraud.fraud_decisions");
+        long ledgerBefore = countRows("ledger.ledger_entries");
+        long notificationsBefore = countRows("notifications.notification_log");
+        long statsBefore = countRows("reporting.daily_merchant_stats");
 
         ResponseEntity<String> response = restTemplate.postForEntity(
                 "/api/payments",
@@ -71,7 +82,7 @@ class AtomicityIT {
         );
 
         assertThat(response.getStatusCode().is5xxServerError())
-                .as("Client must receive HTTP 5xx when LedgerService fails, not 201")
+                .as("Client must receive HTTP 5xx when LedgerApi fails, not 201")
                 .isTrue();
 
         assertThat(capturedAuthResult.get())
@@ -80,19 +91,19 @@ class AtomicityIT {
         assertThat(capturedAuthResult.get().approved()).isTrue();
         assertThat(capturedAuthResult.get().providerRef()).isNotBlank();
 
-        InOrder order = inOrder(mockProviderClient, ledgerService);
-        order.verify(mockProviderClient).authorize(cardToken, amountMinor, currency);
-        order.verify(ledgerService).recordCapture(any());
+        InOrder order = inOrder(providerApi, ledgerApi);
+        order.verify(providerApi).authorize(expectedAuthRequest);
+        order.verify(ledgerApi).recordCapture(any(), any(), any());
 
-        assertThat(countRows("payments")).isZero();
-        assertThat(countRows("fraud_decisions")).isZero();
-        assertThat(countRows("ledger_entries")).isZero();
-        assertThat(countRows("notification_log")).isZero();
-        assertThat(countRows("daily_merchant_stats")).isZero();
+        assertThat(countRows("payments.payments")).isEqualTo(paymentsBefore);
+        assertThat(countRows("fraud.fraud_decisions")).isEqualTo(fraudBefore);
+        assertThat(countRows("ledger.ledger_entries")).isEqualTo(ledgerBefore);
+        assertThat(countRows("notifications.notification_log")).isEqualTo(notificationsBefore);
+        assertThat(countRows("reporting.daily_merchant_stats")).isEqualTo(statsBefore);
     }
 
-    private long countRows(String tableName) {
-        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class);
+    private long countRows(String qualifiedTableName) {
+        Long count = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM " + qualifiedTableName, Long.class);
         return count != null ? count : 0L;
     }
 
