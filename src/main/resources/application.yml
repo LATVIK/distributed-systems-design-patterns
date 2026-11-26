@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: payment-platform
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/paydb}
+    username: ${SPRING_DATASOURCE_USERNAME:pay}
+    password: ${SPRING_DATASOURCE_PASSWORD:pay}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+provider:
+  latency-ms: 200
