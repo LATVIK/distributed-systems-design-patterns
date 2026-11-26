@@ -1,4 +1,4 @@
 /**
- * External payment provider integration layer (to be implemented in Stage 2).
+ * External payment provider (mock PSP) integration layer.
  */
 package com.acme.pay.provider;

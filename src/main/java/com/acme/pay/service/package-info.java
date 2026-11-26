@@ -1,4 +1,4 @@
 /**
- * Business logic services layer (to be implemented in Stage 2).
+ * Business logic services layer for the layered payment monolith.
  */
 package com.acme.pay.service;

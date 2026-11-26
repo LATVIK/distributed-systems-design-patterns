@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface PaymentRepository extends JpaRepository<PaymentEntity, UUID> {
 
     long countByCardTokenAndCreatedAtAfter(String cardToken, Instant since);
+
+    long countByCardTokenAndCreatedAtAfterAndIdNot(String cardToken, Instant since, UUID id);
 }
