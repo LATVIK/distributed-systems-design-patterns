@@ -118,7 +118,7 @@ public class PaymentService implements PaymentApi {
     @Override
     @Transactional
     public PaymentView refundPayment(PaymentId paymentId) {
-        PaymentEntity payment = paymentRepository.findById(paymentId.value())
+        PaymentEntity payment = paymentRepository.findByIdForUpdate(paymentId.value())
                 .orElseThrow(() -> new PaymentNotFoundException(paymentId.value()));
 
         if (payment.getStatus() != PaymentStatus.COMPLETED) {

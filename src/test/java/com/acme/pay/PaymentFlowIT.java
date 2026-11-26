@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -249,6 +250,27 @@ class PaymentFlowIT {
                 String.class
         );
         assertThat(badRequestResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        ResponseEntity<String> unknownEndpointResponse = restTemplate.getForEntity(
+                "/api/unknown-endpoint",
+                String.class
+        );
+        assertThat(unknownEndpointResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+
+        ResponseEntity<String> methodNotAllowedResponse = restTemplate.exchange(
+                "/api/payments/{id}",
+                HttpMethod.DELETE,
+                null,
+                String.class,
+                UUID.randomUUID()
+        );
+        assertThat(methodNotAllowedResponse.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
+
+        ResponseEntity<String> invalidCurrencyBalanceResponse = restTemplate.getForEntity(
+                "/api/merchants/m-1/balance?currency=invalid",
+                String.class
+        );
+        assertThat(invalidCurrencyBalanceResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

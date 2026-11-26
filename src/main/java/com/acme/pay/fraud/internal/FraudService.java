@@ -5,6 +5,7 @@ import com.acme.pay.fraud.FraudCheckRequest;
 import com.acme.pay.fraud.FraudDecision;
 import com.acme.pay.fraud.FraudDecisionStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -22,6 +23,7 @@ public class FraudService implements FraudApi {
     }
 
     @Override
+    @Transactional
     public FraudDecision check(FraudCheckRequest request) {
         Instant now = Instant.now();
 

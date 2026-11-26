@@ -84,11 +84,8 @@ docker run --rm -i \
 
 ## Ключові артефакти репозиторію
 
-- [`REPORT.md`](REPORT.md) — повний підсумковий звіт ЛР № 1
-- [`docs/b1-module-boundaries.md`](docs/b1-module-boundaries.md) — таблиця меж модулів та відповіді B1
-- [`docs/b5-events-and-consistency.md`](docs/b5-events-and-consistency.md) — події, eventual consistency та інваріанти `ledger`
+- [`REPORT.md`](REPORT.md) — повний підсумковий звіт ЛР № 1 (межі модулів, події, навантажувальні прогони, ADR, виділення мікросервісу)
 - [`docs/adr/`](docs/adr/) — `ADR-001`, `ADR-002`, `ADR-003`
-- [`docs/c3-service-extraction.md`](docs/c3-service-extraction.md) — вибір кандидата на перший мікросервіс
-- [`docs/measurements/`](docs/measurements/) — сирі заміри A1–A3, B6, C1 та патчі `BIGINT → NUMERIC(19,4)`
+- [`docs/measurements/`](docs/measurements/) — патчі `BIGINT → NUMERIC(19,4)`, diffstat та лог порушення меж (`b6-boundary-violation.txt`)
 - [`docs/diagrams/`](docs/diagrams/) — згенеровані Spring Modulith PlantUML-діаграми
-- [`docs/screenshots/`](docs/screenshots/) — скріншоти матриць залежностей з IntelliJ IDEA
+- [`docs/screenshots/`](docs/screenshots/) — знімки аналізу залежностей з IntelliJ IDEA (Analyze Dependencies)

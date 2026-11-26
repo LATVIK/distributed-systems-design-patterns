@@ -6,6 +6,7 @@ import com.acme.pay.shared.PaymentId;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -26,10 +27,12 @@ public class NotificationService {
         this.objectMapper = objectMapper;
     }
 
+    @Transactional
     public void notifyPaymentCompleted(PaymentId paymentId, MerchantId merchantId, Money amount, String providerRef) {
         saveNotification(paymentId, merchantId, amount, "COMPLETED", providerRef, "PAYMENT_COMPLETED");
     }
 
+    @Transactional
     public void notifyPaymentRefunded(PaymentId paymentId, MerchantId merchantId, Money amount, String providerRef) {
         saveNotification(paymentId, merchantId, amount, "REFUNDED", providerRef, "PAYMENT_REFUNDED");
     }

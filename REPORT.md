@@ -4,7 +4,7 @@
 **Дисципліна:** Архітектури та шаблони проєктування розподілених програмних систем  
 **Рівень:** магістерський, спеціальність F2 «Інженерія програмного забезпечення»  
 **Технологічний стек:** Java 21 (LTS), Spring Boot `3.4.5`, Spring Modulith `1.3.5`, ArchUnit `1.4.1`, PostgreSQL `16-alpine`, Flyway, Testcontainers `1.21.4`, Awaitility, Docker / Docker Compose, Grafana `k6`  
-**Контрольні теги в Git:** `stage-0-monolith` → `part-a-complete` → `part-b-modular-monolith` → `main`
+**Етапи еволюції в Git-історії:** шаровий моноліт (Етап 0 / Частина A) → модульний моноліт (Частина B / Частина C)
 
 ---
 
@@ -35,7 +35,7 @@
 
 ## 2. Етап 0. Реалізація платіжного моноліту (`package-by-layer`)
 
-На початковому етапі (тег `stage-0-monolith`) створено класичний «шаровий» Spring Boot-моноліт: один процес, один JAR-артефакт, один екземпляр PostgreSQL 16 (`docker-compose.yml`), усі 5 таблиць у спільній схемі `public` (міграція `V1__init.sql`).
+На початковому етапі створено класичний «шаровий» Spring Boot-моноліт: один процес, один JAR-артефакт, один екземпляр PostgreSQL 16 (`docker-compose.yml`), усі 5 таблиць у спільній схемі `public` (міграція `V1__init.sql`).
 
 ### 2.1. Структура пакетів моноліту
 
@@ -58,7 +58,7 @@ stateDiagram-v2
     COMPLETED --> REFUNDED : POST /api/payments/{id}/refund
 ```
 
-- **Гроші та інваріант подвійного запису:** суми зберігаються в мінорних одиницях (`BIGINT` / `long`) разом із 3-літерним кодом валюти (`CHAR(3)`). Для кожного `payment_id` сума проводок `DEBIT` дорівнює сумі проводок `CREDIT` між рахунками `PLATFORM_CLEARING` і `MERCHANT`.
+- **Гроші та інваріант подвійного запису:** суми зберігаються в мінорних одиницях (`BIGINT` / `long`) разом із 3-літерним кодом валюти (`VARCHAR(3)`). Для кожного `payment_id` сума проводок `DEBIT` дорівнює сумі проводок `CREDIT` між рахунками `PLATFORM_CLEARING` і `MERCHANT`.
 - **Правила антифроду (`FraudService`):**
   1. `amount_minor > 1_000_000` (10 000.00) → `REJECT (AMOUNT_LIMIT)`.
   2. Більше 5 платежів з одного `card_token` за останню хвилину → `REJECT (VELOCITY)`.
@@ -79,11 +79,11 @@ stateDiagram-v2
 
 ## 3. Частина A. Експерименти з шаровим монолітом (A1–A3)
 
-Усі експерименти Частини A виконано на базовому шаровому моноліті (тег `part-a-complete`; повний журнал замірів у [`docs/measurements/part-a-monolith.md`](docs/measurements/part-a-monolith.md)).
+Усі експерименти Частини A виконано на базовому шаровому моноліті до введення модульних меж.
 
 ### 3.1. Крок A1. Експеримент «ACID безкоштовна»
 
-У тесті [`AtomicityIT`](src/test/java/com/acme/pay/AtomicityIT.java) (`@MockitoSpyBean` на `MockProviderClient` та `LedgerService`) змодельовано збій запису проводок: `ledgerService.recordCapture(...)` кидає `IllegalStateException("Simulated ledger failure after PSP authorization")` **після** збереження платежу (`NEW`), проходження `FraudService` і успішної авторизації в `MockProviderClient`.
+У тесті [`AtomicityIT`](src/test/java/com/acme/pay/AtomicityIT.java) (`@MockitoSpyBean` на клієнті провайдера та сервісі обліку — `MockProviderClient`/`LedgerService` у шаровому моноліті, `ProviderApi`/`LedgerApi` у модульному моноліті) змодельовано збій запису проводок: `recordCapture(...)` кидає `IllegalStateException("Simulated ledger failure after PSP authorization")` **після** збереження платежу (`NEW`), проходження антифроду й успішної авторизації в `MockProviderClient`.
 
 **Результати:**
 1. Клієнт отримав **HTTP 500**, а не `201 Created`.
@@ -108,11 +108,11 @@ stateDiagram-v2
 
 - **`X_A = 5` (100% сервісів):** усі 5 сервісів напряму залежать від JPA-сутностей або репозиторіїв чужого домену. Зокрема, `PaymentEntity` протікає в усі суміжні області та контролери, а `LedgerEntryRepository` виконує JPQL `JOIN e.payment p`.
 
-**Матриця залежностей моноліту (IntelliJ IDEA — Analyze Dependencies):**
+**Аналіз залежностей шарового моноліту (IntelliJ IDEA — Analyze Dependencies):**
 
-![Матриця залежностей шарового моноліту](docs/screenshots/a2-monolith-dependency-matrix.png)
+![Аналіз залежностей сервісів шарового моноліту](docs/screenshots/a2-monolith-dependency-matrix.png)
 
-![Залежності контролерів шарового моноліту](docs/screenshots/a2-monolith-controller-dependencies.png)
+![Аналіз залежностей контролерів шарового моноліту](docs/screenshots/a2-monolith-controller-dependencies.png)
 
 #### 2) Зміна вимоги: `ledger_entries.amount_minor BIGINT` → `amount NUMERIC(19,4)` (`Y_A = 6`)
 
@@ -155,6 +155,68 @@ stateDiagram-v2
 ERROR ... SqlExceptionHelper : HikariPool-1 - Connection is not available, request timed out after 5000ms (total=10, active=10, idle=0, waiting=36)
 ```
 
+<details>
+<summary>Сирий вивід консолі <code>k6</code> для шарового моноліту (Прогін 1 та Прогін 2)</summary>
+
+**Прогін 1 (`maximum-pool-size=10`, `provider.latency-ms=2000`, `connection-timeout=30000ms`):**
+```text
+  █ TOTAL RESULTS
+
+    checks_total.......: 680     9.923999/s
+    checks_succeeded...: 100.00% 680 out of 680
+    checks_failed......: 0.00%   0 out of 680
+
+    ✓ status is 201
+    ✓ payment status is COMPLETED
+
+    CUSTOM
+    payments_created_201...........: 340    4.962/s
+
+    HTTP
+    http_req_duration..............: avg=9.48s min=2s med=10.05s max=18.11s p(90)=10.07s p(95)=10.19s
+      { expected_response:true }...: avg=9.48s min=2s med=10.05s max=18.11s p(90)=10.07s p(95)=10.19s
+    http_req_failed................: 0.00%  0 out of 340
+    http_reqs......................: 340    4.962/s
+
+    EXECUTION
+    iteration_duration.............: avg=9.48s min=2s med=10.05s max=18.11s p(90)=10.07s p(95)=10.19s
+    iterations.....................: 340    4.962/s
+    vus............................: 10     min=10       max=50
+    vus_max........................: 50     min=50       max=50
+```
+
+**Прогін 2 (`maximum-pool-size=10`, `provider.latency-ms=2000`, `connection-timeout=5000ms`):**
+```text
+  █ TOTAL RESULTS
+
+    checks_total.......: 1126   16.923227/s
+    checks_succeeded...: 57.37% 646 out of 1126
+    checks_failed......: 42.62% 480 out of 1126
+
+    ✗ status is 201
+      ↳  57% — ✓ 323 / ✗ 240
+    ✗ payment status is COMPLETED
+      ↳  57% — ✓ 323 / ✗ 240
+
+    CUSTOM
+    payments_created_201...........: 323    4.854531/s
+    payments_errors_5xx............: 240    3.607082/s
+
+    HTTP
+    http_req_duration..............: avg=5.54s min=2s med=6.01s max=7.02s p(90)=6.24s p(95)=6.89s
+      { expected_response:true }...: avg=5.93s min=2s med=6.09s max=7.02s p(90)=6.89s p(95)=6.95s
+    http_req_failed................: 42.62% 240 out of 563
+    http_reqs......................: 563    8.461613/s
+
+    EXECUTION
+    iteration_duration.............: avg=5.54s min=2s med=6.01s max=7.02s p(90)=6.24s p(95)=6.89s
+    iterations.....................: 563    8.461613/s
+    vus............................: 3      min=3          max=50
+    vus_max........................: 50     min=50         max=50
+```
+
+</details>
+
 **Аналіз механізму та способи пом'якшення:**
 - `@Transactional` на `PaymentService.createPayment(...)` захоплює JDBC-з'єднання на початку методу й **утримує його в стані `idle in transaction` протягом усіх 2000 мс очікування PSP**.
 - Це жорстко обмежує пропускну здатність за законом Літтла до $\lambda_{\max} = P / S = 10 / 2 = 5.0\,\text{req/s}$, збільшує час відповіді у 5 разів ($W = 50 / 5 = 10.0\,\text{s}$) і створює ефект **«галасливого сусіда»**: повністю паралізуються навіть швидкі read-ендпоінти (`GET /balance`, `GET /reports/daily`), бо вони ділять той самий вичерпаний `HikariPool-1`.
@@ -166,11 +228,9 @@ ERROR ... SqlExceptionHelper : HikariPool-1 - Connection is not available, reque
 
 ### 4.1. Крок B1. Визначення меж модулів та відповіді на контрольні питання
 
-Повна специфікація збережена у [`docs/b1-module-boundaries.md`](docs/b1-module-boundaries.md).
-
 | Модуль | Бізнес-можливість | Володіє даними | Публічний API (операції) | Подає події | Споживає події | Чому окремий модуль (обґрунтування вимогою) |
 |---|---|---|---|---|---|---|
-| **`payments`** | Оркестрація життєвого циклу платежу та інваріанти переходів станів (`NEW` → `COMPLETED` → `REFUNDED`). | `payments.payments` | `createPayment(CreatePaymentCommand)`<br>`getPayment(PaymentId)`<br>`refundPayment(PaymentId)` | `PaymentCompleted`<br>`PaymentRefunded` | — | Core orchestration: керує державним автоматом платежу й зовнішнім API, не знаючи деталей антифроду, протоколу PSP чи подвійного обліку. |
+| **`payments`** | Оркестрація життєвого циклу платежу та інваріанти переходів станів (`NEW` → `COMPLETED` → `REFUNDED`). | `payments.payments` | `createPayment(CreatePaymentCommand)`<br>`getPayment(PaymentId)`<br>`refundPayment(PaymentId)` | `PaymentCompleted`<br>`PaymentRefunded` | — | Core orchestration: керує скінченним автоматом станів платежу й зовнішнім API, не знаючи деталей антифроду, протоколу PSP чи подвійного обліку. |
 | **`fraud`** | Оцінка ризику (`AMOUNT_LIMIT`, `VELOCITY`) та аудит рішень. | `fraud.fraud_decisions` | `check(FraudCheckRequest)` → `FraudDecision` | — | — | Правила фрод-моніторингу змінюються значно частіше за ядро платежів і мають окремі вимоги комплаєнсу та аудиту. |
 | **`provider`** | Інтеграція із зовнішнім PSP (авторизація, повернення, трансляція помилок). | — *(stateless)* | `authorize(ProviderAuthorizationRequest)`<br>`refund(ProviderRefundRequest)` | — | — | Anti-Corruption Layer: ізолює протокол, токени, коди відмов і латентність конкретного PSP; заміна або додавання другого PSP не зачіпає домен. |
 | **`ledger`** | Бухгалтерський облік за подвійним записом (`DEBIT == CREDIT`) та баланс мерчантів. | `ledger.ledger_entries` | `recordCapture(PaymentId, MerchantId, Money)`<br>`recordRefund(PaymentId, MerchantId, Money)`<br>`balance(MerchantId, currency)` | — | — | Single Source of Truth про гроші: найвищі вимоги до фінансової узгодженості, append-only аудиту та захисту внутрішньої схеми даних. |
@@ -203,8 +263,6 @@ ERROR ... SqlExceptionHelper : HikariPool-1 - Connection is not available, reque
 ---
 
 ### 4.3. Крок B5. Доменні події, Eventual Consistency та межі транзакцій
-
-Повний аналіз збережено у [`docs/b5-events-and-consistency.md`](docs/b5-events-and-consistency.md).
 
 #### Цільовий потік «Створити платіж» у модульному моноліті
 
@@ -261,8 +319,8 @@ sequenceDiagram
   - `notifications`, `reporting` → `{"payments", "shared"}`
 - **ArchUnit (`ArchitectureRules`):** 4 автоматичні правила:
   1. `entities_stay_internal` — усі `@Entity` перебувають у `..internal..`;
-  2. `api_does_not_leak_entities` — публічні `*Api` не залежать від `@Entity`;
-  3. `no_cross_module_repositories` — `payments` не звертається до `..ledger.internal..` та `..fraud.internal..`;
+  2. `api_does_not_leak_entities` — публічні класи модулів (інтерфейси `*Api`, DTO, події) не залежать від `@Entity`;
+  3. `no_cross_module_repositories` — `payments` не звертається до внутрішніх пакетів `..internal..` інших модулів;
   4. `entity_table_schema_matches_module` *(власне `ArchCondition`)* — кожна `@Entity` має `@Table(schema = "<module>")`, що збігається з назвою її модуля.
 - **Перевірка БД (`PaymentPlatformApplicationTests.noCrossSchemaForeignKeysExist()`):** гарантує `0` міжсхемних `FOREIGN KEY` у `information_schema`.
 
@@ -349,10 +407,12 @@ org.springframework.modulith.core.Violations: - Module 'payments' depends on mod
 [ERROR] ArchitectureRules.no_cross_module_repositories <<< FAILURE!
 java.lang.AssertionError:
 Architecture Violation [Priority: MEDIUM] - Rule 'no classes that reside in a package '..payments..'
-  should depend on classes that reside in any package ['..ledger.internal..', '..fraud.internal..']'
+  should depend on classes that reside in any package ['..ledger.internal..', '..fraud.internal..',
+  '..provider.internal..', '..notifications.internal..', '..reporting.internal..']'
   was violated (1 times):
 Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> has type
   <com.acme.pay.ledger.internal.LedgerEntryRepository> in (PaymentService.java:0)
+[ERROR] BUILD FAILURE
 ```
 
 Після прибирання порушення всі 19 тестів (`ModularityTests`, `ArchitectureRules`, `PaymentPlatformApplicationTests`, `AtomicityIT`, `ReportingListenerFailureIT`, `PaymentFlowIT`) пройшли успішно (`BUILD SUCCESS`).
@@ -363,8 +423,6 @@ Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> 
 
 ### 5.1. Крок C1. Порівняння «До / Після» (Моноліт A vs Модульний моноліт B)
 
-Детальні сирі результати прогонів збережено у [`docs/measurements/part-c-comparison.md`](docs/measurements/part-c-comparison.md).
-
 | Показник | Моноліт (A) | Модульний моноліт (B) | Висновок |
 |---|---:|---:|---|
 | **Залежності між «доменами» (`X`)** | **`X_A = 5`** *(5 із 5 сервісів — 100%)* | **`X_B = 0`** *(0 із 6 модулів)* | Перехресну зв'язність через чужі `entity`/`repository` повністю усунуто й захищено `ModularityTests` + `ArchitectureRules`. |
@@ -372,11 +430,69 @@ Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> 
 | **Пропускна здатність (`pool=10`, `latency=2000ms`, `timeout=30s`)** | **4.96 req/s** *(340/340 `201`, 0% помилок)* | **4.95 req/s** *(340/340 `201`, 0% помилок)* | **Без змін** (`-0.2%`): обидва варіанти обмежені стелею закону Літтла $10 / 2\,\text{s} = 5.00\,\text{req/s}$. |
 | **p95 латентність (`timeout=30s`)** | **10.19 s** *(med `10.05 s`)* | **10.14 s** *(med `10.06 s`)* | **Ідентична** ($\approx 10.0\,\text{s}$ за законом Літтла $W = 50 / 5$). |
 | **Goodput (`pool=10`, `latency=2000ms`, `timeout=5s`)** | **4.85 req/s** *(323 `201`, 240 `500` — 42.62%)* | **4.96 req/s** *(320 `201`, 243 `500` — 43.16%)* | **Ідентична деградація** спільного `HikariPool-1` (~43% відмов). |
-| **p95 латентність (`timeout=5s`)** | **6.89 s** | **6.17 s** | Незначне зменшення хвоста (~0.7 с) завдяки винесенню `notifications`/`reporting` із HTTP-потоку, але головне вузьке місце лишилося. |
+| **p95 латентність (`timeout=5s`)** | **6.89 s** | **6.17 s** | Статистично подібна поведінка в межах стохастичної варіативності черги при відсіканні запитів таймаутом 5000 ms — головне вузьке місце (2000 мс у `@Transactional` на спільному пулі) не змінилося. |
 
-**Матриця залежностей модульного моноліту (IntelliJ IDEA — `PaymentService` залежить лише від публічних API та `shared`):**
+<details>
+<summary>Сирий вивід консолі <code>k6</code> та стан таблиць БД для модульного моноліту (Прогін 1 та Прогін 2)</summary>
 
-![Матриця залежностей модульного моноліту](docs/screenshots/c1-modular-dependency-matrix.png)
+**Прогін 1 (`maximum-pool-size=10`, `provider.latency-ms=2000`, `connection-timeout=30000ms`):**
+```text
+  █ TOTAL RESULTS
+
+    checks_total.......: 680     9.901011/s
+    checks_succeeded...: 100.00% 680 out of 680
+    checks_failed......: 0.00%   0 out of 680
+
+    ✓ status is 201
+    ✓ payment status is COMPLETED
+
+    CUSTOM
+    payments_created_201...........: 340    4.950506/s
+
+    HTTP
+    http_req_duration..............: avg=9.5s min=2.01s med=10.06s max=18.25s p(90)=10.14s p(95)=10.14s
+      { expected_response:true }...: avg=9.5s min=2.01s med=10.06s max=18.25s p(90)=10.14s p(95)=10.14s
+    http_req_failed................: 0.00%  0 out of 340
+    http_reqs......................: 340    4.950506/s
+
+    EXECUTION
+    iteration_duration.............: avg=9.5s min=2.01s med=10.06s max=18.25s p(90)=10.14s p(95)=10.14s
+    iterations.....................: 340    4.950506/s
+    vus............................: 10     min=10       max=50
+    vus_max........................: 50     min=50       max=50
+```
+- **Стан БД (Прогін 1):** `payments.payments (COMPLETED)` = `340`, `fraud.fraud_decisions` = `340`, `ledger.ledger_entries` = `680`, `notifications.notification_log` = `340`, `reporting.daily_merchant_stats (payments_count)` = `340`.
+
+**Прогін 2 (`maximum-pool-size=10`, `provider.latency-ms=2000`, `connection-timeout=5000ms`):**
+```text
+  █ TOTAL RESULTS
+
+    checks_total.......: 1126   17.440869/s
+    checks_succeeded...: 56.83% 640 out of 1126
+    checks_failed......: 43.16% 486 out of 1126
+
+    ✗ status is 201
+      ↳  56% — ✓ 320 / ✗ 243
+    ✗ payment status is COMPLETED
+      ↳  56% — ✓ 320 / ✗ 243
+
+    CUSTOM
+    payments_created_201...........: 320    4.956553/s
+    payments_errors_5xx............: 243    3.763882/s
+
+    HTTP
+    http_req_duration..............: avg=5.48s min=2s med=6.02s max=6.25s p(90)=6.11s p(95)=6.17s
+      { expected_response:true }...: avg=5.85s min=2s med=6.03s max=6.25s p(90)=6.17s p(95)=6.2s
+    http_req_failed................: 43.16% 243 out of 563
+    http_reqs......................: 563    8.720435/s
+```
+- **Стан БД (Прогін 2, 456 таймаутів `HikariPool-1` у логах):** `payments.payments (COMPLETED)` = `320`, `fraud.fraud_decisions` = `320`, `ledger.ledger_entries` = `640`, `notifications.notification_log` = `290` *(втрачено 30 подій)*, `reporting.daily_merchant_stats (payments_count)` = `279` *(втрачено 41 подію)*.
+
+</details>
+
+**Аналіз залежностей модульного моноліту (IntelliJ IDEA — Analyze Dependencies: `PaymentService` залежить лише від публічних API та `shared`):**
+
+![Аналіз залежностей модульного моноліту](docs/screenshots/c1-modular-dependency-matrix.png)
 
 **Локалізація змін при переході `BIGINT` → `NUMERIC(19,4)` у модульному моноліті (`Y_B = 4`, патч [`docs/measurements/c1-ledger-numeric.patch`](docs/measurements/c1-ledger-numeric.patch)):**
 
@@ -395,7 +511,7 @@ Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> 
 
 ### 5.2. Крок C2. Architecture Decision Records (ADR-1..3)
 
-Окремі файли збережено в [`docs/adr/`](docs/adr/). Нижче наведено повні тексти всіх трьох ADR.
+Нижче наведено стислий виклад усіх трьох ADR (повні документи збережено в [`docs/adr/`](docs/adr/)).
 
 ---
 
@@ -453,8 +569,6 @@ Field <com.acme.pay.payments.internal.PaymentService.forbiddenLedgerRepository> 
 ---
 
 ### 5.3. Крок C3. Вибір кандидата на виділення в перший мікросервіс
-
-Детальний розбір збережено у [`docs/c3-service-extraction.md`](docs/c3-service-extraction.md).
 
 | Модуль | Вхідних залежностей | Власні дані ізольовані? | Потрібне різне масштабування? | Частота змін | Складність виділення (1–5) | Оцінка |
 |---|---:|---|---|---|---|---|

@@ -21,6 +21,7 @@ public class LedgerService implements LedgerApi {
     }
 
     @Override
+    @Transactional
     public void recordCapture(PaymentId paymentId, MerchantId merchantId, Money amount) {
         Instant now = Instant.now();
         LedgerEntryEntity clearingDebit = new LedgerEntryEntity(
@@ -48,6 +49,7 @@ public class LedgerService implements LedgerApi {
     }
 
     @Override
+    @Transactional
     public void recordRefund(PaymentId paymentId, MerchantId merchantId, Money amount) {
         Instant now = Instant.now();
         LedgerEntryEntity merchantDebit = new LedgerEntryEntity(
@@ -91,10 +93,15 @@ public class LedgerService implements LedgerApi {
                 .filter(entry -> entry.getDirection() == LedgerDirection.CREDIT)
                 .mapToLong(LedgerEntryEntity::getAmountMinor)
                 .sum();
-        if (entries.isEmpty() || debitSum != creditSum) {
+        long distinctCurrencies = entries.stream()
+                .map(LedgerEntryEntity::getCurrency)
+                .distinct()
+                .count();
+        if (entries.isEmpty() || distinctCurrencies != 1 || debitSum != creditSum) {
             throw new IllegalStateException(
                     "Ledger double-entry invariant violated for payment " + paymentId
                             + ": debit=" + debitSum + ", credit=" + creditSum
+                            + ", distinctCurrencies=" + distinctCurrencies
             );
         }
     }

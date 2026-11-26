@@ -29,14 +29,19 @@ class ArchitectureRules {
     @ArchTest
     static final ArchRule api_does_not_leak_entities =
             noClasses().that().resideOutsideOfPackages("..internal..", "..shared..")
-                    .and().haveSimpleNameEndingWith("Api")
                     .should().dependOnClassesThat().areAnnotatedWith(Entity.class);
 
     @ArchTest
     static final ArchRule no_cross_module_repositories =
             noClasses().that().resideInAPackage("..payments..")
                     .should().dependOnClassesThat()
-                    .resideInAnyPackage("..ledger.internal..", "..fraud.internal..");
+                    .resideInAnyPackage(
+                            "..ledger.internal..",
+                            "..fraud.internal..",
+                            "..provider.internal..",
+                            "..notifications.internal..",
+                            "..reporting.internal.."
+                    );
 
     @ArchTest
     static final ArchRule entity_table_schema_matches_module =
