@@ -1,10 +1,13 @@
+server:
+  port: ${SERVER_PORT:8080}
+
 spring:
   application:
-    name: payment-platform
+    name: payments-app
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/paydb}
-    username: ${SPRING_DATASOURCE_USERNAME:pay}
-    password: ${SPRING_DATASOURCE_PASSWORD:pay}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/payments_db}
+    username: ${SPRING_DATASOURCE_USERNAME:payments}
+    password: ${SPRING_DATASOURCE_PASSWORD:payments}
   jpa:
     open-in-view: false
     hibernate:
