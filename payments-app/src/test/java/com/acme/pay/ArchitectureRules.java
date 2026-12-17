@@ -39,9 +39,36 @@ class ArchitectureRules {
                             "..ledger.internal..",
                             "..fraud.internal..",
                             "..provider.internal..",
-                            "..notifications.internal..",
-                            "..reporting.internal.."
+                            "..notifications.internal.."
                     );
+
+    @ArchTest
+    static final ArchRule no_reporting_module_in_payments_app =
+            noClasses().should().resideInAPackage("..reporting..");
+
+    @ArchTest
+    static final ArchRule no_dependencies_on_reporting_package =
+            noClasses().should().dependOnClassesThat()
+                    .resideInAPackage("..reporting..");
+
+    @ArchTest
+    static final ArchRule facade_stays_isolated_from_domain_modules =
+            noClasses().that().resideInAPackage("..facade..")
+                    .should().dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "..payments..",
+                            "..ledger..",
+                            "..fraud..",
+                            "..provider..",
+                            "..notifications..",
+                            "..reporting.."
+                    );
+
+    @ArchTest
+    static final ArchRule other_modules_do_not_depend_on_facade =
+            noClasses().that().resideOutsideOfPackage("..facade..")
+                    .should().dependOnClassesThat()
+                    .resideInAPackage("..facade..");
 
     @ArchTest
     static final ArchRule entity_table_schema_matches_module =

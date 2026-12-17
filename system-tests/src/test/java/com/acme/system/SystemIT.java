@@ -1,6 +1,5 @@
 package com.acme.system;
 
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.web.client.RestTemplateBuilder;
@@ -22,18 +21,27 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-@Disabled("Part B")
 @Testcontainers
 class SystemIT {
 
     @Container
     static final ComposeContainer environment = new ComposeContainer(resolveComposeFile())
             .withLocalCompose(true)
+            .withBuild(true)
             .withExposedService(
                     "payments-app",
                     8080,
                     Wait.forHttp("/api/payments/00000000-0000-0000-0000-000000000000")
+                            .forPort(8080)
                             .forStatusCode(404)
+                            .withStartupTimeout(Duration.ofSeconds(120))
+            )
+            .withExposedService(
+                    "reporting-service",
+                    8081,
+                    Wait.forHttp("/api/reports/daily?merchantId=warmup")
+                            .forPort(8081)
+                            .forStatusCode(200)
                             .withStartupTimeout(Duration.ofSeconds(120))
             );
 
@@ -191,10 +199,14 @@ class SystemIT {
         assertThat(fetchBalance(merchantId, "UAH").balanceMinor()).isZero();
 
         LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
-        DailyReportBody report = fetchDailyReport(merchantId, todayUtc);
-        assertThat(report.paymentsCount()).isZero();
-        assertThat(report.completedAmountMinor()).isZero();
-        assertThat(report.refundedAmountMinor()).isZero();
+        await().atMost(Duration.ofSeconds(10))
+                .pollInterval(Duration.ofMillis(100))
+                .untilAsserted(() -> {
+                    DailyReportBody report = fetchDailyReport(merchantId, todayUtc);
+                    assertThat(report.paymentsCount()).isZero();
+                    assertThat(report.completedAmountMinor()).isZero();
+                    assertThat(report.refundedAmountMinor()).isZero();
+                });
     }
 
     @Test

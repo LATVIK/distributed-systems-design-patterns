@@ -8,18 +8,16 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
-import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
@@ -31,6 +29,9 @@ class PaymentFlowIT {
 
     @Autowired
     private TestRestTemplate restTemplate;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     void tokOkCompletesPaymentAndIncreasesMerchantBalance() {
@@ -173,11 +174,18 @@ class PaymentFlowIT {
         assertThat(errorResponse.getStatusCode().is5xxServerError()).isTrue();
         assertThat(fetchBalance(merchantId, "UAH").balanceMinor()).isZero();
 
-        LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
-        DailyReportBody report = fetchDailyReport(merchantId, todayUtc);
-        assertThat(report.paymentsCount()).isZero();
-        assertThat(report.completedAmountMinor()).isZero();
-        assertThat(report.refundedAmountMinor()).isZero();
+        Long paymentsCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payments.payments WHERE merchant_id = ?",
+                Long.class,
+                merchantId
+        );
+        Long eventsCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payments.payment_events WHERE merchant_id = ?",
+                Long.class,
+                merchantId
+        );
+        assertThat(paymentsCount).isZero();
+        assertThat(eventsCount).isZero();
     }
 
     @Test
@@ -274,9 +282,8 @@ class PaymentFlowIT {
     }
 
     @Test
-    void dailyReportReturnsAccurateCompletedAndRefundedStatistics() {
+    void completedAndRefundedPaymentsEmitOutboxEventsExcludingDeclinedAndFraud() {
         String merchantId = "m-report-" + UUID.randomUUID();
-        LocalDate todayUtc = LocalDate.now(ZoneOffset.UTC);
 
         ResponseEntity<PaymentBody> p1 = restTemplate.postForEntity(
                 "/api/payments",
@@ -319,16 +326,21 @@ class PaymentFlowIT {
 
         assertThat(fetchBalance(merchantId, "UAH").balanceMinor()).isEqualTo(4500L);
 
-        await().atMost(Duration.ofSeconds(5))
-                .pollInterval(Duration.ofMillis(50))
-                .untilAsserted(() -> {
-                    DailyReportBody report = fetchDailyReport(merchantId, todayUtc);
-                    assertThat(report.merchantId()).isEqualTo(merchantId);
-                    assertThat(report.date()).isEqualTo(todayUtc);
-                    assertThat(report.paymentsCount()).isEqualTo(2L);
-                    assertThat(report.completedAmountMinor()).isEqualTo(7500L);
-                    assertThat(report.refundedAmountMinor()).isEqualTo(3000L);
-                });
+        List<EventRow> emittedEvents = jdbcTemplate.query(
+                """
+                SELECT event_type, amount_minor
+                FROM payments.payment_events
+                WHERE merchant_id = ?
+                ORDER BY id ASC
+                """,
+                (rs, rowNum) -> new EventRow(rs.getString("event_type"), rs.getLong("amount_minor")),
+                merchantId
+        );
+        assertThat(emittedEvents).containsExactly(
+                new EventRow("PaymentCompleted", 3000L),
+                new EventRow("PaymentCompleted", 4500L),
+                new EventRow("PaymentRefunded", 3000L)
+        );
     }
 
     private BalanceBody fetchBalance(String merchantId, String currency) {
@@ -337,18 +349,6 @@ class PaymentFlowIT {
                 BalanceBody.class,
                 merchantId,
                 currency
-        );
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getBody()).isNotNull();
-        return response.getBody();
-    }
-
-    private DailyReportBody fetchDailyReport(String merchantId, LocalDate date) {
-        ResponseEntity<DailyReportBody> response = restTemplate.getForEntity(
-                "/api/reports/daily?merchantId={merchantId}&date={date}",
-                DailyReportBody.class,
-                merchantId,
-                date
         );
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
@@ -383,12 +383,9 @@ class PaymentFlowIT {
     ) {
     }
 
-    private record DailyReportBody(
-            String merchantId,
-            LocalDate date,
-            long paymentsCount,
-            long completedAmountMinor,
-            long refundedAmountMinor
+    private record EventRow(
+            String eventType,
+            long amountMinor
     ) {
     }
 }

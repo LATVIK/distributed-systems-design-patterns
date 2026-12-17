@@ -25,7 +25,7 @@ class PaymentPlatformApplicationTests {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void contextLoadsAndFlywayAppliesAllFiveModuleSchemas() {
+    void contextLoadsAndFlywayAppliesRemainingModuleSchemasWithoutReporting() {
         List<String> qualifiedTables = jdbcTemplate.queryForList(
                 """
                 SELECT table_schema || '.' || table_name
@@ -41,9 +41,18 @@ class PaymentPlatformApplicationTests {
                 "payments.payment_events",
                 "fraud.fraud_decisions",
                 "ledger.ledger_entries",
-                "reporting.daily_merchant_stats",
                 "notifications.notification_log"
         );
+
+        Integer reportingSchemaCount = jdbcTemplate.queryForObject(
+                """
+                SELECT COUNT(*)
+                FROM information_schema.schemata
+                WHERE schema_name = 'reporting'
+                """,
+                Integer.class
+        );
+        assertThat(reportingSchemaCount).isZero();
     }
 
     @Test

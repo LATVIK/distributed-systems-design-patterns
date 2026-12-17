@@ -14,11 +14,13 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+    default-schema: public
+    ignore-migration-patterns:
+      - "versioned:missing"
     locations:
       - classpath:db/migration/payments
       - classpath:db/migration/fraud
       - classpath:db/migration/ledger
-      - classpath:db/migration/reporting
       - classpath:db/migration/notifications
 
 provider:
@@ -27,3 +29,8 @@ provider:
 payments:
   feed:
     safety-lag: ${PAYMENTS_FEED_SAFETY_LAG:2s}
+
+reporting:
+  base-url: ${REPORTING_BASE_URL:http://localhost:8081}
+  connect-timeout: ${REPORTING_CONNECT_TIMEOUT:2s}
+  read-timeout: ${REPORTING_READ_TIMEOUT:5s}

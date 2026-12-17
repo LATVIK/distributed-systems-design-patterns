@@ -70,10 +70,10 @@ class AtomicityIT {
                 .recordCapture(any(), any(), any());
 
         long paymentsBefore = countRows("payments.payments");
+        long eventsBefore = countRows("payments.payment_events");
         long fraudBefore = countRows("fraud.fraud_decisions");
         long ledgerBefore = countRows("ledger.ledger_entries");
         long notificationsBefore = countRows("notifications.notification_log");
-        long statsBefore = countRows("reporting.daily_merchant_stats");
 
         ResponseEntity<String> response = restTemplate.postForEntity(
                 "/api/payments",
@@ -96,10 +96,10 @@ class AtomicityIT {
         order.verify(ledgerApi).recordCapture(any(), any(), any());
 
         assertThat(countRows("payments.payments")).isEqualTo(paymentsBefore);
+        assertThat(countRows("payments.payment_events")).isEqualTo(eventsBefore);
         assertThat(countRows("fraud.fraud_decisions")).isEqualTo(fraudBefore);
         assertThat(countRows("ledger.ledger_entries")).isEqualTo(ledgerBefore);
         assertThat(countRows("notifications.notification_log")).isEqualTo(notificationsBefore);
-        assertThat(countRows("reporting.daily_merchant_stats")).isEqualTo(statsBefore);
     }
 
     private long countRows(String qualifiedTableName) {
