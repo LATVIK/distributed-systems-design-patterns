@@ -1,0 +1,57 @@
+@startuml
+title Payment Platform — Context Map (ЛР №2, Крок A1)
+
+left to right direction
+
+skinparam shadowing false
+skinparam roundcorner 12
+skinparam defaultFontName "SansSerif"
+skinparam ArrowColor #374151
+skinparam ArrowFontSize 11
+skinparam NoteBackgroundColor #FEF9C3
+skinparam NoteBorderColor #CA8A04
+
+skinparam rectangle {
+  BackgroundColor #EFF6FF
+  BorderColor #2563EB
+}
+
+package "External Systems (Зовнішні системи)" as ext #F3F4F6 {
+  rectangle "PSP (3 зовнішні провайдери)\n<<External / Upstream>>\nЧасто змінюють API, токени та коди помилок" as psp #E5E7EB
+  rectangle "ML / Risk Engine\n<<External / Upstream>>\nЗовнішній скоринг ризику транзакцій" as ml #E5E7EB
+  rectangle "Email / SMS / Webhook Gateway\n<<External / Upstream>>\nЗовнішні канали доставки сповіщень" as gw #E5E7EB
+}
+
+package "Payment Platform (Внутрішні Bounded Contexts)" as platform #F8FAFC {
+  rectangle "provider\n<<Bounded Context>>\nStateless інтеграційний шлюз PSP" as provider #DBEAFE
+  rectangle "fraud\n<<Bounded Context>>\nПравила антифроду та аудит рішень" as fraud #DBEAFE
+  rectangle "ledger\n<<Bounded Context>>\nПодвійний запис (DEBIT == CREDIT) і баланси" as ledger #DBEAFE
+  rectangle "payments\n<<Core Context>>\nОркестрація платежу (NEW → COMPLETED → REFUNDED)" as payments #BFDBFE
+  rectangle "reporting\n<<Supporting Context>>\nДенна статистика мерчантів (read-model)" as reporting #DCFCE7
+  rectangle "notifications\n<<Supporting Context>>\nЖурнал та оркестрація сповіщень" as notifications #DCFCE7
+}
+
+' External -> Internal (U -> D)
+psp --> provider : "<b>U → D: Anti-Corruption Layer (ACL)</b>\nprovider перекладає 3 мінливі API PSP\nу стабільний ProviderApi"
+ml --> fraud : "<b>U → D: Conformist</b>\nfraud приймає модель скорингу як є\n(без окремої обгортки-транслятора)"
+gw --> notifications : "<b>U → D: Anti-Corruption Layer (ACL)</b>\nадаптер ізолює домен від протоколів\nконкретних Email/SMS/Webhook шлюзів"
+
+' Internal Customer/Supplier (U -> D)
+provider --> payments : "<b>U → D: Customer / Supplier</b>\nprovider (U/Supplier) → payments (D/Customer)\n[runtime: payments синхр. викликає ProviderApi]"
+fraud --> payments : "<b>U → D: Customer / Supplier</b>\nfraud (U/Supplier) → payments (D/Customer)\n[runtime: payments синхр. викликає FraudApi]"
+ledger --> payments : "<b>U → D: Customer / Supplier</b>\nledger (U/Supplier) → payments (D/Customer)\n[runtime: payments синхр. викликає LedgerApi]"
+
+' Internal OHS + Published Language (U -> D)
+payments --> reporting : "<b>U → D: OHS + Published Language</b>\nподії PaymentCompleted / PaymentRefunded\n(contracts/payment-events/v1-*.json)"
+payments --> notifications : "<b>U → D: OHS + Published Language</b>\nподії PaymentCompleted / PaymentRefunded\n(contracts/payment-events/v1-*.json)"
+
+legend right
+  |= Позначення |= Значення у DDD Context Map |
+  | <b>U → D</b> | Напрямок залежності моделі: <b>Upstream (постачальник моделі/API) → Downstream (споживач)</b> |
+  | <b>Customer / Supplier</b> | Внутрішні команди домовляються: Upstream (Supplier) враховує потреби Downstream (Customer) |
+  | <b>OHS + Published Language</b> | Upstream публікує стабільну версіоновану схему подій для будь-яких Downstream-споживачів |
+  | <b>ACL</b> | Downstream будує шар перекладу, щоб чужі моделі та часті зміни Upstream не протікали в ядро |
+  | <b>Conformist</b> | Downstream приймає модель Upstream як є, щоб не підтримувати власну модель і транслятор |
+end legend
+
+@enduml

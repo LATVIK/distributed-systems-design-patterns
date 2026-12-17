@@ -1,0 +1,77 @@
+@startuml
+title Payment Platform — Гіпотетична цільова архітектура «через 2 роки» (6 сервісів, Крок A2)
+
+left to right direction
+
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam defaultFontName "SansSerif"
+skinparam ArrowFontSize 11
+
+actor "Merchant / Client" as merchant
+
+package "Критичний шлях платежу (sync, A = 0.999^4 = 99.6006%)" as sync_zone #FFF7ED {
+  component "payments-service\n(Orchestrator + API)\n[При падінні: повна відмова оплат]" as payments #BFDBFE
+  database "payments_db\n(payments,\npayment_events)" as payments_db #EFF6FF
+
+  component "fraud-service\n(Risk & Velocity)\n[При падінні: блокує оплату (fail-closed)]" as fraud #DBEAFE
+  database "fraud_db\n(fraud_decisions,\nrules)" as fraud_db #EFF6FF
+
+  component "provider-service\n(PSP ACL & Routing)\n[При падінні: неможлива авторизація]" as provider #DBEAFE
+  database "provider_db (опційно)\n(stateless ACL у ЛР1-2;\nidempotency/routing)" as provider_db #F1F5F9
+
+  component "ledger-service\n(Double-Entry & Balance)\n[При падінні: немає COMPLETED,\nвтрата балансів]" as ledger #DBEAFE
+  database "ledger_db\n(ledger_entries +\nidem key)" as ledger_db #EFF6FF
+}
+
+package "Асинхронна периферія (async, НЕ знижує доступність оплат)" as async_zone #F0FDF4 {
+  queue "Event Feed / Broker\n(Published Language:\nPaymentCompleted / Refunded)" as bus #DCFCE7
+
+  component "reporting-service\n(OLAP / Stats Projector)\n[При падінні: оплата 201 OK,\nзвіти 503, catch-up з offset]" as reporting #BBF7D0
+  database "reporting_db\n(daily_merchant_stats,\nconsumer_offset,\nprocessed_events)" as reporting_db #DCFCE7
+
+  component "notifications-service\n(Delivery Worker)\n[При падінні: оплата 201 OK,\nсповіщення із затримкою]" as notifications #BBF7D0
+  database "notifications_db\n(notification_log,\nretry queue)" as notifications_db #DCFCE7
+}
+
+package "External Systems" as ext #F3F4F6 {
+  cloud "ML / Risk Engine" as ml
+  cloud "3 External PSPs" as psp
+  cloud "Email / SMS /\nWebhook Gateway" as gw
+}
+
+' Client -> Orchestrator
+merchant --> payments : "<b>sync</b> HTTPS\nPOST /api/payments\nGET /api/merchants/{id}/balance"
+merchant --> reporting : "<b>sync</b> (read-only)\nGET /api/reports/daily\n(через Gateway/Facade)"
+
+' Critical path (sync)
+payments --> fraud : "<b>sync</b> HTTP/gRPC\ncheck()"
+payments --> provider : "<b>sync</b> HTTP/gRPC\nauthorize() / refund()"
+payments --> ledger : "<b>sync</b> HTTP/gRPC\nrecordCapture() / recordRefund()"
+
+' External sync
+fraud --> ml : "<b>sync</b> HTTPS\nML score"
+provider --> psp : "<b>sync</b> HTTPS\n3 PSP APIs"
+
+' DB ownership
+payments -down-> payments_db : "JDBC"
+fraud -down-> fraud_db : "JDBC"
+provider -down-> provider_db : "stateless / optional JDBC"
+ledger -down-> ledger_db : "JDBC"
+reporting -down-> reporting_db : "JDBC"
+notifications -down-> notifications_db : "JDBC"
+
+' Async path
+payments ..> bus : "<b>async</b> Outbox /\nEvent Feed (2s lag)"
+bus ..> reporting : "<b>async</b> polling / subscribe\n(eventual consistency)"
+bus ..> notifications : "<b>async</b> polling / subscribe\n(eventual consistency)"
+notifications ..> gw : "<b>async</b> HTTP/SMTP\nwith retries"
+
+legend right
+  |= Лінія |= Тип взаємодії |= Вплив на SLA платежу |
+  | Суцільна (-->) | <b>sync</b> (блокує клієнта) | Входить у ланцюг 0.999^n |
+  | Пунктирна (..>) | <b>async</b> (через події/чергу) | НЕ входить у критичний шлях оплати |
+  | Кожен сервіс | Окрема БД (Database-per-Service) | Немає cross-DB JOIN / спільної ACID |
+end legend
+
+@enduml
