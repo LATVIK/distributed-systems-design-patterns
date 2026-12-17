@@ -31,6 +31,7 @@ public class PaymentController {
     @PostMapping
     public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody CreatePaymentRequest request) {
         PaymentView payment = paymentApi.createPayment(new CreatePaymentCommand(
+                request.paymentId(),
                 MerchantId.of(request.merchantId()),
                 Money.of(request.amountMinor(), request.currency()),
                 request.cardToken()

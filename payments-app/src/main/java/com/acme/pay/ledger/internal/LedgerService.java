@@ -4,14 +4,12 @@ import com.acme.pay.ledger.LedgerApi;
 import com.acme.pay.shared.MerchantId;
 import com.acme.pay.shared.Money;
 import com.acme.pay.shared.PaymentId;
-import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-@Service
 public class LedgerService implements LedgerApi {
 
     private final LedgerEntryRepository ledgerEntryRepository;

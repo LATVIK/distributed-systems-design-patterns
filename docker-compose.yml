@@ -28,6 +28,9 @@ services:
       SPRING_DATASOURCE_USERNAME: payments
       SPRING_DATASOURCE_PASSWORD: payments
       REPORTING_BASE_URL: http://reporting-service:8081
+      LEDGER_MODE: ${LEDGER_MODE:-remote}
+      LEDGER_BASE_URL: http://ledger-service:8082
+      FAULTS_FAIL_AFTER_LEDGER: ${FAULTS_FAIL_AFTER_LEDGER:-false}
 
   reporting-service:
     build:

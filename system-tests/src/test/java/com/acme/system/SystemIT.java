@@ -43,6 +43,14 @@ class SystemIT {
                             .forPort(8081)
                             .forStatusCode(200)
                             .withStartupTimeout(Duration.ofSeconds(120))
+            )
+            .withExposedService(
+                    "ledger-service",
+                    8082,
+                    Wait.forHttp("/ledger/merchants/warmup/balance")
+                            .forPort(8082)
+                            .forStatusCode(200)
+                            .withStartupTimeout(Duration.ofSeconds(120))
             );
 
     private final TestRestTemplate restTemplate = new TestRestTemplate(

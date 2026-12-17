@@ -20,6 +20,8 @@ import com.acme.pay.provider.ProviderUnavailableException;
 import com.acme.pay.shared.MerchantId;
 import com.acme.pay.shared.Money;
 import com.acme.pay.shared.PaymentId;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +37,7 @@ public class PaymentService implements PaymentApi {
     private final ProviderApi providerApi;
     private final LedgerApi ledgerApi;
     private final ApplicationEventPublisher events;
+    private final boolean failAfterLedger;
 
     public PaymentService(
             PaymentRepository paymentRepository,
@@ -43,19 +46,37 @@ public class PaymentService implements PaymentApi {
             LedgerApi ledgerApi,
             ApplicationEventPublisher events
     ) {
+        this(paymentRepository, fraudApi, providerApi, ledgerApi, events, false);
+    }
+
+    @Autowired
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            FraudApi fraudApi,
+            ProviderApi providerApi,
+            LedgerApi ledgerApi,
+            ApplicationEventPublisher events,
+            @Value("${faults.fail-after-ledger:false}") boolean failAfterLedger
+    ) {
         this.paymentRepository = paymentRepository;
         this.fraudApi = fraudApi;
         this.providerApi = providerApi;
         this.ledgerApi = ledgerApi;
         this.events = events;
+        this.failAfterLedger = failAfterLedger;
     }
 
     @Override
     @Transactional
     public PaymentView createPayment(CreatePaymentCommand command) {
+        UUID requestedId = command.paymentId();
+        if (requestedId != null && paymentRepository.existsById(requestedId)) {
+            throw new InvalidPaymentStateException("Payment already exists: " + requestedId);
+        }
+        UUID resolvedId = requestedId != null ? requestedId : UUID.randomUUID();
         Instant now = Instant.now();
         PaymentEntity payment = new PaymentEntity(
-                UUID.randomUUID(),
+                resolvedId,
                 command.merchantId().value(),
                 command.amount().amountMinor(),
                 command.amount().currency(),
@@ -90,6 +111,9 @@ public class PaymentService implements PaymentApi {
 
         payment.setProviderRef(authorization.providerRef());
         ledgerApi.recordCapture(paymentId, merchantId, amount);
+        if (failAfterLedger) {
+            throw new IllegalStateException("Simulated failure after ledger capture (faults.fail-after-ledger=true)");
+        }
 
         Instant completedAt = Instant.now();
         payment.setStatus(PaymentStatus.COMPLETED);

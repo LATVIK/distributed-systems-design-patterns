@@ -6,7 +6,11 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.util.UUID;
+
 public record CreatePaymentRequest(
+        UUID paymentId,
+
         @NotBlank(message = "merchantId must not be blank")
         @Size(max = 64, message = "merchantId must be at most 64 characters")
         String merchantId,

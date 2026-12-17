@@ -34,3 +34,10 @@ reporting:
   base-url: ${REPORTING_BASE_URL:http://localhost:8081}
   connect-timeout: ${REPORTING_CONNECT_TIMEOUT:2s}
   read-timeout: ${REPORTING_READ_TIMEOUT:5s}
+
+ledger:
+  mode: ${LEDGER_MODE:remote}
+  base-url: ${LEDGER_BASE_URL:http://localhost:8082}
+
+faults:
+  fail-after-ledger: ${FAULTS_FAIL_AFTER_LEDGER:false}
