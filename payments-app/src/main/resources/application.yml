@@ -23,3 +23,7 @@ spring:
 
 provider:
   latency-ms: 200
+
+payments:
+  feed:
+    safety-lag: ${PAYMENTS_FEED_SAFETY_LAG:2s}

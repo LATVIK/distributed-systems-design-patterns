@@ -41,6 +41,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/reporting_db
       SPRING_DATASOURCE_USERNAME: reporting
       SPRING_DATASOURCE_PASSWORD: reporting
+      PAYMENTS_BASE_URL: http://payments-app:8080
 
   ledger-service:
     build:

@@ -14,3 +14,11 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+
+payments:
+  base-url: ${PAYMENTS_BASE_URL:http://localhost:8080}
+
+feed:
+  poll-interval-ms: ${FEED_POLL_INTERVAL_MS:500}
+  poller:
+    enabled: ${FEED_POLLER_ENABLED:true}
