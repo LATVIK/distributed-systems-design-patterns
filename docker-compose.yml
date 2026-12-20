@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical"]
     ports:
       - "5432:5432"
     environment:
@@ -36,6 +37,7 @@ services:
       FAULTS_FAIL_AFTER_LEDGER: ${FAULTS_FAIL_AFTER_LEDGER:-false}
       KAFKA_BOOTSTRAP: kafka:19092
       EVENTS_MODE: ${EVENTS_MODE:-outbox}
+      EVENTS_RELAY: ${EVENTS_RELAY:-polling}
       OUTBOX_RELAY_ENABLED: ${OUTBOX_RELAY_ENABLED:-true}
       OUTBOX_POLL_INTERVAL_MS: ${OUTBOX_POLL_INTERVAL_MS:-200}
       FAULTS_FAIL_AFTER_PUBLISH: ${FAULTS_FAIL_AFTER_PUBLISH:-false}
@@ -108,6 +110,29 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
     depends_on:
       - kafka
+
+  kafka-connect:
+    image: quay.io/debezium/connect:3.0.0.Final
+    profiles: ["cdc"]
+    user: "0:0"
+    restart: on-failure
+    ports:
+      - "8083:8083"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:19092
+      GROUP_ID: 1
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      CONNECT_CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      CONNECT_STATUS_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_FLUSH_INTERVAL_MS: ${CONNECT_OFFSET_FLUSH_INTERVAL_MS:-60000}
 
 volumes:
   postgres_lr2_data:

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -18,6 +19,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -104,5 +106,42 @@ class OutboxRelayTest {
         relay.cleanupPublished();
 
         verifyNoInteractions(jdbc, tx, kafka);
+    }
+
+    @Test
+    void contextDoesNotRegisterOutboxRelayWhenEventsRelayIsDebezium() {
+        relayContextRunner()
+                .withPropertyValues("events.mode=outbox", "events.relay=debezium")
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(OutboxRelay.class);
+                    assertThat(context).hasSingleBean(OutboxWriter.class);
+                });
+    }
+
+    @Test
+    void contextRegistersOutboxRelayWhenEventsRelayIsPollingOrMissing() {
+        relayContextRunner()
+                .withPropertyValues("events.mode=outbox", "events.relay=polling")
+                .run(context -> assertThat(context).hasSingleBean(OutboxRelay.class));
+
+        relayContextRunner()
+                .withPropertyValues("events.mode=outbox")
+                .run(context -> assertThat(context).hasSingleBean(OutboxRelay.class));
+    }
+
+    @Test
+    void contextDoesNotRegisterOutboxRelayWhenEventsModeIsNotOutbox() {
+        relayContextRunner()
+                .withPropertyValues("events.mode=naive", "events.relay=polling")
+                .run(context -> assertThat(context).doesNotHaveBean(OutboxRelay.class));
+    }
+
+    private ApplicationContextRunner relayContextRunner() {
+        return new ApplicationContextRunner()
+                .withBean(JdbcTemplate.class, () -> mock(JdbcTemplate.class))
+                .withBean(TransactionTemplate.class, () -> mock(TransactionTemplate.class))
+                .withBean(PaymentKafkaEventSupport.class, () -> mock(PaymentKafkaEventSupport.class))
+                .withBean(PaymentEventFaults.class, () -> new PaymentEventFaults(false, false))
+                .withUserConfiguration(OutboxRelay.class, OutboxWriter.class);
     }
 }
