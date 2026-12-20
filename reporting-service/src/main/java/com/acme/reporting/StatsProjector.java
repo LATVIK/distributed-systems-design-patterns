@@ -2,6 +2,7 @@ package com.acme.reporting;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,31 +15,27 @@ import java.util.UUID;
 @Service
 public class StatsProjector {
 
-    public static final String CONSUMER_NAME = "payment-events";
-
     private static final Logger log = LoggerFactory.getLogger(StatsProjector.class);
 
+    private final JdbcTemplate jdbc;
     private final DailyMerchantStatsRepository statsRepository;
-    private final ProcessedEventRepository processedEvents;
-    private final ConsumerOffsetRepository offsets;
 
-    public StatsProjector(
-            DailyMerchantStatsRepository statsRepository,
-            ProcessedEventRepository processedEvents,
-            ConsumerOffsetRepository offsets
-    ) {
+    public StatsProjector(JdbcTemplate jdbc, DailyMerchantStatsRepository statsRepository) {
+        this.jdbc = jdbc;
         this.statsRepository = statsRepository;
-        this.processedEvents = processedEvents;
-        this.offsets = offsets;
     }
 
     @Transactional
-    public void apply(PaymentEventDto event) {
+    public void apply(UUID eventId, PaymentEventDto event) {
+        Objects.requireNonNull(eventId, "eventId must not be null");
         Objects.requireNonNull(event, "event must not be null");
-        Objects.requireNonNull(event.eventId(), "eventId must not be null");
 
-        if (processedEvents.existsById(event.eventId())) {
-            offsets.advance(CONSUMER_NAME, event.id());
+        int inserted = jdbc.update(
+                "INSERT INTO processed_events(event_id) VALUES (?) ON CONFLICT DO NOTHING",
+                eventId
+        );
+        if (inserted == 0) {
+            log.info("duplicate {} skipped", eventId);
             return;
         }
 
@@ -63,11 +60,8 @@ public class StatsProjector {
             case null, default -> log.warn(
                     "Ignoring unsupported event type '{}' for eventId={}",
                     event.eventType(),
-                    event.eventId()
+                    eventId
             );
         }
-
-        processedEvents.save(new ProcessedEventEntity(event.eventId(), Instant.now()));
-        offsets.advance(CONSUMER_NAME, event.id());
     }
 }

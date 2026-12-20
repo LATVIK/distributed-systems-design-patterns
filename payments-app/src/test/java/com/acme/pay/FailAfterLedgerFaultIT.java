@@ -112,13 +112,13 @@ class FailAfterLedgerFaultIT {
                 Long.class,
                 paymentId
         );
-        Long eventsCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM payments.payment_events WHERE payment_id = ?",
+        Long outboxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payments.outbox WHERE aggregate_id = ?",
                 Long.class,
-                paymentId
+                paymentId.toString()
         );
         assertThat(paymentsCount).isZero();
-        assertThat(eventsCount).isZero();
+        assertThat(outboxCount).isZero();
     }
 
     private record CreatePaymentPayload(

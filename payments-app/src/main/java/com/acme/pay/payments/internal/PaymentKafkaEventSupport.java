@@ -22,6 +22,9 @@ import java.util.concurrent.TimeoutException;
 class PaymentKafkaEventSupport {
 
     static final String AGGREGATE_TYPE_PAYMENT = "Payment";
+    static final String EVENT_TYPE_PAYMENT_COMPLETED = "PaymentCompleted";
+    static final String EVENT_TYPE_PAYMENT_REFUNDED = "PaymentRefunded";
+    static final int CURRENT_SCHEMA_VERSION = 1;
     static final String HEADER_EVENT_ID = "event_id";
     static final String HEADER_EVENT_TYPE = "event_type";
     private static final long SEND_TIMEOUT_SECONDS = 5L;
@@ -44,7 +47,7 @@ class PaymentKafkaEventSupport {
 
     OutboxEventData toOutboxEvent(PaymentCompleted event) {
         return buildOutboxEvent(
-                PaymentEventRecord.EVENT_TYPE_PAYMENT_COMPLETED,
+                EVENT_TYPE_PAYMENT_COMPLETED,
                 event.paymentId(),
                 event.merchantId(),
                 event.amount(),
@@ -54,7 +57,7 @@ class PaymentKafkaEventSupport {
 
     OutboxEventData toOutboxEvent(PaymentRefunded event) {
         return buildOutboxEvent(
-                PaymentEventRecord.EVENT_TYPE_PAYMENT_REFUNDED,
+                EVENT_TYPE_PAYMENT_REFUNDED,
                 event.paymentId(),
                 event.merchantId(),
                 event.amount(),
@@ -106,7 +109,7 @@ class PaymentKafkaEventSupport {
                 amount.amountMinor(),
                 amount.currency(),
                 occurredAt,
-                PaymentEventRecord.CURRENT_SCHEMA_VERSION
+                CURRENT_SCHEMA_VERSION
         );
         String json;
         try {

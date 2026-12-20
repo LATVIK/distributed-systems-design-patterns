@@ -7,7 +7,6 @@ import java.util.UUID;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record PaymentEventDto(
-        long id,
         UUID eventId,
         String eventType,
         UUID paymentId,

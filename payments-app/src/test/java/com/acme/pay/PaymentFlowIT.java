@@ -21,7 +21,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "ledger.mode=local"
+        properties = {
+                "ledger.mode=local",
+                "events.mode=outbox",
+                "outbox.relay.enabled=false"
+        }
 )
 @Testcontainers
 class PaymentFlowIT {
@@ -182,13 +186,13 @@ class PaymentFlowIT {
                 Long.class,
                 merchantId
         );
-        Long eventsCount = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM payments.payment_events WHERE merchant_id = ?",
+        Long outboxCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payments.outbox WHERE payload->>'merchantId' = ?",
                 Long.class,
                 merchantId
         );
         assertThat(paymentsCount).isZero();
-        assertThat(eventsCount).isZero();
+        assertThat(outboxCount).isZero();
     }
 
     @Test
@@ -331,9 +335,9 @@ class PaymentFlowIT {
 
         List<EventRow> emittedEvents = jdbcTemplate.query(
                 """
-                SELECT event_type, amount_minor
-                FROM payments.payment_events
-                WHERE merchant_id = ?
+                SELECT event_type, (payload->>'amountMinor')::bigint AS amount_minor
+                FROM payments.outbox
+                WHERE payload->>'merchantId' = ?
                 ORDER BY id ASC
                 """,
                 (rs, rowNum) -> new EventRow(rs.getString("event_type"), rs.getLong("amount_minor")),

@@ -73,7 +73,7 @@ class AtomicityIT {
                 .recordCapture(any(), any(), any());
 
         long paymentsBefore = countRows("payments.payments");
-        long eventsBefore = countRows("payments.payment_events");
+        long outboxBefore = countRows("payments.outbox");
         long fraudBefore = countRows("fraud.fraud_decisions");
         long ledgerBefore = countRows("ledger.ledger_entries");
         long notificationsBefore = countRows("notifications.notification_log");
@@ -99,7 +99,7 @@ class AtomicityIT {
         order.verify(ledgerApi).recordCapture(any(), any(), any());
 
         assertThat(countRows("payments.payments")).isEqualTo(paymentsBefore);
-        assertThat(countRows("payments.payment_events")).isEqualTo(eventsBefore);
+        assertThat(countRows("payments.outbox")).isEqualTo(outboxBefore);
         assertThat(countRows("fraud.fraud_decisions")).isEqualTo(fraudBefore);
         assertThat(countRows("ledger.ledger_entries")).isEqualTo(ledgerBefore);
         assertThat(countRows("notifications.notification_log")).isEqualTo(notificationsBefore);

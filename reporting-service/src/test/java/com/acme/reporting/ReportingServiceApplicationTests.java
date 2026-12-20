@@ -13,7 +13,10 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(properties = "feed.poller.enabled=false")
+@SpringBootTest(properties = {
+        "spring.kafka.admin.auto-create=false",
+        "spring.kafka.listener.auto-startup=false"
+})
 @Testcontainers
 class ReportingServiceApplicationTests {
 
@@ -25,7 +28,7 @@ class ReportingServiceApplicationTests {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void contextLoadsAndFlywayInitializesPublicSchemaTables() {
+    void contextLoadsAndFlywayInitializesPublicSchemaTablesWithoutConsumerOffset() {
         List<String> tables = jdbcTemplate.queryForList(
                 """
                 SELECT table_name
@@ -39,14 +42,7 @@ class ReportingServiceApplicationTests {
 
         assertThat(tables).containsExactlyInAnyOrder(
                 "daily_merchant_stats",
-                "consumer_offset",
                 "processed_events"
         );
-
-        Long initialOffset = jdbcTemplate.queryForObject(
-                "SELECT last_id FROM consumer_offset WHERE consumer = 'payment-events'",
-                Long.class
-        );
-        assertThat(initialOffset).isZero();
     }
 }

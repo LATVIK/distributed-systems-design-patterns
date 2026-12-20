@@ -38,7 +38,6 @@ class PaymentPlatformApplicationTests {
 
         assertThat(qualifiedTables).containsExactlyInAnyOrder(
                 "payments.payments",
-                "payments.payment_events",
                 "payments.outbox",
                 "fraud.fraud_decisions",
                 "ledger.ledger_entries",

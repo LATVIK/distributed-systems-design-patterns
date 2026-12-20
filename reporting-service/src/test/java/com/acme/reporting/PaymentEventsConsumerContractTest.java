@@ -25,7 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = "feed.poller.enabled=false"
+        properties = {
+                "spring.kafka.admin.auto-create=false",
+                "spring.kafka.listener.auto-startup=false"
+        }
 )
 @Testcontainers
 class PaymentEventsConsumerContractTest {
@@ -47,9 +50,6 @@ class PaymentEventsConsumerContractTest {
     private ProcessedEventRepository processedEvents;
 
     @Autowired
-    private ConsumerOffsetRepository offsets;
-
-    @Autowired
     private TestRestTemplate restTemplate;
 
     @Test
@@ -60,7 +60,6 @@ class PaymentEventsConsumerContractTest {
         PaymentEventDto completed = objectMapper.readValue(completedJson, PaymentEventDto.class);
         PaymentEventDto refunded = objectMapper.readValue(refundedJson, PaymentEventDto.class);
 
-        assertThat(completed.id()).isEqualTo(1L);
         assertThat(completed.eventId()).isEqualTo(UUID.fromString("11111111-1111-1111-1111-111111111111"));
         assertThat(completed.eventType()).isEqualTo("PaymentCompleted");
         assertThat(completed.paymentId()).isEqualTo(UUID.fromString("22222222-2222-2222-2222-222222222222"));
@@ -70,7 +69,6 @@ class PaymentEventsConsumerContractTest {
         assertThat(completed.occurredAt()).isEqualTo(Instant.parse("2026-12-17T10:00:00Z"));
         assertThat(completed.schemaVersion()).isEqualTo(1);
 
-        assertThat(refunded.id()).isEqualTo(2L);
         assertThat(refunded.eventId()).isEqualTo(UUID.fromString("33333333-3333-3333-3333-333333333333"));
         assertThat(refunded.eventType()).isEqualTo("PaymentRefunded");
 
@@ -84,8 +82,8 @@ class PaymentEventsConsumerContractTest {
         );
         assertThat(tolerantCopy).isEqualTo(completed);
 
-        statsProjector.apply(completed);
-        statsProjector.apply(refunded);
+        statsProjector.apply(completed.eventId(), completed);
+        statsProjector.apply(refunded.eventId(), refunded);
 
         LocalDate eventDayUtc = LocalDate.of(2026, 12, 17);
         DailyMerchantStatsEntity stats = statsRepository.findByMerchantIdAndDay("m-1", eventDayUtc).orElseThrow();
@@ -95,7 +93,6 @@ class PaymentEventsConsumerContractTest {
 
         assertThat(processedEvents.existsById(completed.eventId())).isTrue();
         assertThat(processedEvents.existsById(refunded.eventId())).isTrue();
-        assertThat(offsets.lastId(StatsProjector.CONSUMER_NAME)).isEqualTo(2L);
 
         ResponseEntity<DailyReportResponse> reportResponse = restTemplate.getForEntity(
                 "/api/reports/daily?merchantId={merchantId}&date={date}",
@@ -108,15 +105,14 @@ class PaymentEventsConsumerContractTest {
                 new DailyReportResponse("m-1", eventDayUtc, 1L, 2500L, 2500L)
         );
 
-        // Duplicate replay must be idempotent and never move consumer_offset backward.
-        statsProjector.apply(completed);
-        statsProjector.apply(refunded);
+        // Duplicate replay must be idempotent.
+        statsProjector.apply(completed.eventId(), completed);
+        statsProjector.apply(refunded.eventId(), refunded);
 
         DailyMerchantStatsEntity afterReplay = statsRepository.findByMerchantIdAndDay("m-1", eventDayUtc).orElseThrow();
         assertThat(afterReplay.getPaymentsCount()).isEqualTo(1L);
         assertThat(afterReplay.getCompletedAmountMinor()).isEqualTo(2500L);
         assertThat(afterReplay.getRefundedAmountMinor()).isEqualTo(2500L);
-        assertThat(offsets.lastId(StatsProjector.CONSUMER_NAME)).isEqualTo(2L);
     }
 
     @Test
