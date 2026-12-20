@@ -1,0 +1,7 @@
+events:
+  mode: none
+
+spring:
+  kafka:
+    admin:
+      auto-create: false

@@ -22,6 +22,18 @@ spring:
       - classpath:db/migration/fraud
       - classpath:db/migration/ledger
       - classpath:db/migration/notifications
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.block.ms: 3000
+
+events:
+  mode: ${EVENTS_MODE:naive}
 
 provider:
   latency-ms: 200
@@ -41,3 +53,5 @@ ledger:
 
 faults:
   fail-after-ledger: ${FAULTS_FAIL_AFTER_LEDGER:false}
+  fail-after-publish: ${FAULTS_FAIL_AFTER_PUBLISH:false}
+  crash-before-publish: ${FAULTS_CRASH_BEFORE_PUBLISH:false}
