@@ -21,6 +21,7 @@ import java.util.concurrent.TimeoutException;
 @Component
 class PaymentKafkaEventSupport {
 
+    static final String AGGREGATE_TYPE_PAYMENT = "Payment";
     static final String HEADER_EVENT_ID = "event_id";
     static final String HEADER_EVENT_TYPE = "event_type";
     private static final long SEND_TIMEOUT_SECONDS = 5L;
@@ -34,7 +35,15 @@ class PaymentKafkaEventSupport {
     }
 
     ProducerRecord<String, String> toRecord(PaymentCompleted event) {
-        return buildRecord(
+        return toRecord(KafkaTopics.PAYMENTS_EVENTS_TOPIC, toOutboxEvent(event));
+    }
+
+    ProducerRecord<String, String> toRecord(PaymentRefunded event) {
+        return toRecord(KafkaTopics.PAYMENTS_EVENTS_TOPIC, toOutboxEvent(event));
+    }
+
+    OutboxEventData toOutboxEvent(PaymentCompleted event) {
+        return buildOutboxEvent(
                 PaymentEventRecord.EVENT_TYPE_PAYMENT_COMPLETED,
                 event.paymentId(),
                 event.merchantId(),
@@ -43,14 +52,31 @@ class PaymentKafkaEventSupport {
         );
     }
 
-    ProducerRecord<String, String> toRecord(PaymentRefunded event) {
-        return buildRecord(
+    OutboxEventData toOutboxEvent(PaymentRefunded event) {
+        return buildOutboxEvent(
                 PaymentEventRecord.EVENT_TYPE_PAYMENT_REFUNDED,
                 event.paymentId(),
                 event.merchantId(),
                 event.amount(),
                 event.refundedAt()
         );
+    }
+
+    ProducerRecord<String, String> toRecord(String topic, OutboxEventData data) {
+        return toRecord(topic, data.eventId(), data.aggregateId(), data.eventType(), data.payloadJson());
+    }
+
+    ProducerRecord<String, String> toRecord(
+            String topic,
+            UUID eventId,
+            String aggregateId,
+            String eventType,
+            String payloadJson
+    ) {
+        ProducerRecord<String, String> record = new ProducerRecord<>(topic, aggregateId, payloadJson);
+        record.headers().add(HEADER_EVENT_ID, eventId.toString().getBytes(StandardCharsets.UTF_8));
+        record.headers().add(HEADER_EVENT_TYPE, eventType.getBytes(StandardCharsets.UTF_8));
+        return record;
     }
 
     void sendAndWait(ProducerRecord<String, String> record) {
@@ -64,7 +90,7 @@ class PaymentKafkaEventSupport {
         }
     }
 
-    private ProducerRecord<String, String> buildRecord(
+    private OutboxEventData buildOutboxEvent(
             String eventType,
             PaymentId paymentId,
             MerchantId merchantId,
@@ -88,15 +114,22 @@ class PaymentKafkaEventSupport {
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("Failed to serialize payment event payload", ex);
         }
-
-        ProducerRecord<String, String> record = new ProducerRecord<>(
-                KafkaTopics.PAYMENTS_EVENTS_TOPIC,
+        return new OutboxEventData(
+                eventId,
+                AGGREGATE_TYPE_PAYMENT,
                 paymentId.value().toString(),
+                eventType,
                 json
         );
-        record.headers().add(HEADER_EVENT_ID, eventId.toString().getBytes(StandardCharsets.UTF_8));
-        record.headers().add(HEADER_EVENT_TYPE, eventType.getBytes(StandardCharsets.UTF_8));
-        return record;
+    }
+
+    record OutboxEventData(
+            UUID eventId,
+            String aggregateType,
+            String aggregateId,
+            String eventType,
+            String payloadJson
+    ) {
     }
 
     record KafkaPaymentEventPayload(

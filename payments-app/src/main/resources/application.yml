@@ -33,7 +33,13 @@ spring:
         max.block.ms: 3000
 
 events:
-  mode: ${EVENTS_MODE:naive}
+  mode: ${EVENTS_MODE:outbox}
+
+outbox:
+  poll-interval-ms: ${OUTBOX_POLL_INTERVAL_MS:200}
+  cleanup-interval-ms: ${OUTBOX_CLEANUP_INTERVAL_MS:3600000}
+  relay:
+    enabled: ${OUTBOX_RELAY_ENABLED:true}
 
 provider:
   latency-ms: 200
@@ -55,3 +61,5 @@ faults:
   fail-after-ledger: ${FAULTS_FAIL_AFTER_LEDGER:false}
   fail-after-publish: ${FAULTS_FAIL_AFTER_PUBLISH:false}
   crash-before-publish: ${FAULTS_CRASH_BEFORE_PUBLISH:false}
+  fail-after-outbox: ${FAULTS_FAIL_AFTER_OUTBOX:false}
+  relay-crash-after-send: ${FAULTS_RELAY_CRASH_AFTER_SEND:false}
